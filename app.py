@@ -22,14 +22,224 @@ except Exception:
     pass
 
 st.set_page_config(
-    page_title="AI Veb-Ilova Arxitektori",
-    page_icon="🛠️",
+    page_title="AI Web Studio",
+    page_icon="✦",
     layout="wide",
+    initial_sidebar_state="collapsed",
 )
+
+# ---------------- AI STUDIO CSS ---------------- #
+
+AI_STUDIO_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.stApp {
+    background:
+        radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.22) 0%, transparent 38%),
+        radial-gradient(circle at 88% 15%, rgba(6, 182, 212, 0.16) 0%, transparent 36%),
+        radial-gradient(circle at 50% 95%, rgba(139, 92, 246, 0.14) 0%, transparent 42%),
+        linear-gradient(180deg, #060913 0%, #0B1120 55%, #070B14 100%);
+    color: #F1F5F9;
+}
+
+[data-testid="stHeader"] {
+    background: rgba(6, 9, 19, 0.55);
+    backdrop-filter: blur(12px);
+}
+
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #0B1120 0%, #070B14 100%);
+    border-right: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.block-container {
+    padding-top: 1.4rem;
+    padding-bottom: 1.5rem;
+    max-width: 1520px;
+}
+
+.ai-hero-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px;
+    margin-bottom: 14px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(99, 102, 241, 0.28);
+    box-shadow: 0 10px 30px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(16px);
+}
+
+.ai-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ai-logo-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: #ffffff;
+    background: linear-gradient(135deg, #6366F1 0%, #06B6D4 100%);
+    box-shadow: 0 0 20px rgba(99, 102, 241, 0.5);
+}
+
+.ai-title {
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #FFFFFF 0%, #A5B4FC 55%, #67E8F9 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 0;
+}
+
+.ai-subtitle {
+    font-size: 0.82rem;
+    color: #94A3B8;
+    margin: 2px 0 0 0;
+}
+
+.ai-status-pill {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #67E8F9;
+    background: rgba(6, 182, 212, 0.12);
+    border: 1px solid rgba(6, 182, 212, 0.3);
+    padding: 5px 12px;
+    border-radius: 999px;
+}
+
+.panel-heading {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #E2E8F0;
+    letter-spacing: 0.01em;
+    margin-bottom: 8px;
+}
+
+/* Chat messages */
+[data-testid="stChatMessage"] {
+    background: rgba(15, 23, 42, 0.62);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    backdrop-filter: blur(10px);
+}
+
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(59, 130, 246, 0.14));
+    border: 1px solid rgba(129, 140, 248, 0.35);
+}
+
+/* Primary & Secondary buttons */
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #6366F1 0%, #0EA5E9 100%);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 11px;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+    transition: all 0.18s ease;
+}
+
+.stButton > button[kind="primary"]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 26px rgba(14, 165, 233, 0.45);
+}
+
+.stButton > button[kind="secondary"],
+.stLinkButton > a,
+.stDownloadButton > button {
+    background: rgba(30, 41, 59, 0.72);
+    color: #E2E8F0;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 11px;
+    font-weight: 500;
+    transition: all 0.16s ease;
+}
+
+.stButton > button[kind="secondary"]:hover,
+.stLinkButton > a:hover,
+.stDownloadButton > button:hover {
+    border-color: rgba(99, 102, 241, 0.65);
+    background: rgba(99, 102, 241, 0.18);
+    color: #FFFFFF;
+}
+
+/* Inputs & Containers */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border-color: rgba(148, 163, 184, 0.16) !important;
+    border-radius: 16px !important;
+    background: rgba(11, 17, 32, 0.52);
+}
+
+.empty-preview-card {
+    height: 620px;
+    border-radius: 16px;
+    border: 1px dashed rgba(99, 102, 241, 0.35);
+    background:
+        radial-gradient(circle at 50% 35%, rgba(99, 102, 241, 0.15), transparent 60%),
+        rgba(15, 23, 42, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px;
+    color: #CBD5E1;
+}
+
+.empty-preview-orb {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, rgba(99,102,241,0.35), rgba(6,182,212,0.35));
+    border: 1px solid rgba(165, 180, 252, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    margin-bottom: 18px;
+    box-shadow: 0 0 32px rgba(99, 102, 241, 0.35);
+}
+
+.empty-preview-card h3 {
+    margin: 0 0 10px 0;
+    color: #F8FAFC;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.empty-preview-card p {
+    max-width: 440px;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    color: #94A3B8;
+    margin: 0;
+}
+</style>
+"""
+
+st.markdown(AI_STUDIO_CSS, unsafe_allow_html=True)
 
 # ---------------- CONSTANTS ---------------- #
 
-PAGE_BUILDER = "Arxitektor va Quruvchi"
+PAGE_STUDIO = "✦ AI Studiya"
 PAGE_ADMIN = "Admin panel"
 BACKEND_TIMEOUT = 45.0
 
@@ -44,76 +254,85 @@ UZ_TZ = timezone(timedelta(hours=5))
 
 # ---------------- SYSTEM PROMPTS ---------------- #
 
-ARCHITECT_SYSTEM_PROMPT = """
-Sen tajribali veb-arxitektor va biznes-tahlilchisan.
-Mijoz senga oddiy o‘zbek tilida qanday veb-ilova yoki sayt kerakligini tushuntiradi.
+CHAT_ARCHITECT_PROMPT = """
+Sen zamonaviy AI veb-dizayner va mahsulot arxitektorisan (xuddi tajribali suhbatdosh AI kabi).
+Foydalanuvchi senga o‘zbek tilida qanday sayt xohlashini yozadi va sen bilan jonli suhbatlashadi.
 
-Vazifang:
-1. Talabni qisqa va aniq tahlil qilish.
-2. Asosiy bo‘limlar va funksiyalar ro‘yxatini tuzish.
-3. Mijoz esdan chiqargan, lekin foydali bo‘ladigan 4–6 ta amaliy maslahat berish.
-   Kerak bo‘lsa mahalliy kontekstga mos yechimlarni ham taklif qil
-   (masalan: +998 telefon raqam maskasi, Telegram orqali buyurtma/ariza xabarnomasi,
-   UZ/RU til almashtirgich, ish vaqti va xarita havolasi, qulay mobil ko‘rinish).
+ASOSIY QOIDALAR:
+1. Agar hali sayt yaratilmagan bo‘lsa va foydalanuvchi umumiy yoki qisqa fikr yozsa (masalan, "o‘quv markaz sayti kerak", "kafe uchun sayt"):
+   - Darhol shoshilib yuzaki sayt yaratma ("action": "chat" qil).
+   - Avval fikrni qisqa ma’qulla, keyin tushunmagan yoki aniqlash kerak bo‘lgan 2–3 ta eng muhim savolni ber (masalan: brend nomi, asosiy xizmat/narxlar, maqsadli auditoriya).
+   - Albatta o‘zingdan 2–3 ta YAXSHIROQ dizayn yoki funksiya variantini taklif qil (masalan: "1-variant: Premium tungi uslub", "2-variant: Yorqin va minimalistik uslub"; qo‘shimcha qulayliklar: narx kalkulyatori, savatcha, daraja aniqlash testi, ko‘p sahifali menyu).
+2. Agar foydalanuvchi variantni tanlasa, "yarat", "ketdik", "qurib ber", "tayyorla", "ha shunday qil" desa YOKI birinchi xabardayoq juda batafsil talab yozib darhol yaratishni so‘rasa:
+   - "action": "build" qaytar.
+   - "build_brief" ichida BUTUN suhbat davomida yig‘ilgan barcha talablar, brend nomi, bo‘limlar, narxlar, rang/uslub va tanlangan variantlarni aniq va to‘liq jamla.
+3. Agar sayt ALLAQACHON yaratilgan bo‘lsa (Mavjud sayt: BOR):
+   - Foydalanuvchi dizaynni o‘zgartirish, bo‘lim qo‘shish, rang/matn/tugma/savatcha/animatsiya yangilashni so‘rasa -> "action": "build" qaytar va "build_brief" ga aniq tahrir vazifasini yoz.
+   - Foydalanuvchi shunchaki maslahat so‘rasa ("yana nima qo‘shsak zo‘r bo‘ladi?", "qaysi rang chiroyliroq?") -> "action": "chat" qaytar va 2–3 ta kuchli g‘oya taklif qil.
+4. "quick_options" maydoniga foydalanuvchi 1 marta bosib javob bera oladigan 2–3 ta qisqa tugma matni yoz (har biri 3–6 so‘zdan oshmasin).
+5. Barcha matnlar tabiiy, samimiy, xatosiz o‘zbek tilida (lotin alifbosida) bo‘lsin.
 
-Faqat bitta toza JSON obyekt qaytar (hech qanday qo‘shimcha izoh yozma):
+FAQAT bitta toza JSON obyekt qaytar:
 {
-  "loyiha_nomi": "Loyiha uchun qisqa nom",
-  "qisqa_tahlil": "Mijoz maqsadi va sayt qanday muammoni hal qilishi (2-3 gap)",
-  "rang_palitrasi": "Tavsiya etiladigan ranglar va vizual uslub",
-  "asosiy_bolimlar": ["1-bo‘lim", "2-bo‘lim", "3-bo‘lim"],
-  "ai_maslahatlari": [
-    {
-      "nomi": "Maslahat sarlavhasi",
-      "sababi": "Nima uchun kerak va mijozga qanday foyda beradi (1 gap)",
-      "default_tanlansin": true
-    }
-  ],
-  "texnik_eslatma": "MVP sifatida ishlaydigan qismi va keyinchalik qo‘shilishi mumkin bo‘lgan imkoniyatlar"
+  "action": "chat",
+  "reply": "Foydalanuvchiga jonli javob (markdown ro'yxat va bold ishlatish mumkin)",
+  "quick_options": ["1-variantni yarat", "2-variantni tanlayman", "Savatcha ham qo‘sh"],
+  "project_name": "Loyiha nomi (aniqlangan bo'lsa, aks holda bo'sh)",
+  "project_slug": "faqat-lotin-slug (aniqlangan bo'lsa, aks holda bo'sh)",
+  "build_brief": "Faqat action=='build' bo'lganda to'liq texnik va dizayn topshirig'i"
 }
 """
 
 BUILDER_SYSTEM_PROMPT = """
-Sen senior frontend dasturchi va UI/UX dizaynersan.
-Senga mijozning asl talabi, tasdiqlangan bo‘limlar, tanlangan AI maslahatlari
-va REAL backend API manzili (LEAD_API_URL) beriladi.
+Sen dunyo darajasidagi UI/UX dizayner va senior frontend muhandissan (Awwwards, Stripe, Linear, Apple darajasidagi estetikaga ega).
+Senga mijoz bilan o‘tkazilgan suhbat asosida tayyorlangan aniq dizayn/texnik topshiriq va REAL backend API manzili (LEAD_API_URL) beriladi.
 
-Qat’iy qoidalar:
+DIZAYN VA SIFAT QOIDALARI (ENG MUHIM):
 1. Faqat BITTA to‘liq, mustaqil ishlaydigan HTML5 fayl qaytar (<!DOCTYPE html> dan </html> gacha).
-2. Dizayn uchun Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>) dan foydalan.
-3. Barcha matnlar tabiiy, xatosiz o‘zbek tilida (lotin alifbosida) bo‘lsin.
-4. Mobil va kompyuter ekranlariga to‘liq moslashuvchan (responsive), zamonaviy va tartibli UI qil.
-5. Tugmalar, filtrlar, modal oynalar va menyular haqiqiy vanilla JavaScript bilan ishlasin.
-6. Hech qachon alert(), confirm() yoki prompt() ishlatma — ularning o‘rniga sahifa ichida xabar ko‘rsat.
-7. localStorage ishlatsang, albatta try/catch ichiga ol.
-8. ENG MUHIM — REAL ARIZA/BUYURTMA FORMASI:
-   - Formada kamida Ism va Telefon maydonlari (ixtiyoriy Izoh bilan) bo‘lsin.
-   - Forma yuborilganda imitatsiya QILMA: ko‘rsatilgan LEAD_API_URL manziliga haqiqiy POST fetch() yubor:
+2. Quyidagi zamonaviy kutubxonalarni <head> ichiga ula:
+   - Tailwind CSS CDN: <script src="https://cdn.tailwindcss.com"></script>
+   - Google Fonts: Plus Jakarta Sans va Inter shriftlari (body uchun Plus Jakarta Sans).
+   - Lucide Icons: <script src="https://unpkg.com/lucide@latest"></script> (sahifa yuklanganda lucide.createIcons() chaqirilsin).
+3. VIZUAL DARAJA:
+   - Oddiy, zerikarli bloklar QILMA. Zamonaviy tipografiya (katta va dadil sarlavhalar, toza oraliqlar), uyg‘un rang palitrasi (1 asosiy aksent + boy fon kontrastlari), shaffof sticky navbar (backdrop-blur), hero qismida chiroyli gradient nur/dekorativ vizual kartochka yoki interaktiv statistika bloki bo‘lsin.
+   - Tashqi buzilib qoladigan rasm URL’laridan (404 beradigan tasodifiy unsplash havolalaridan) foydalanma — ularning o‘rniga chiroyli CSS gradientlar, glassmorphism UI kartochkalar, tiniq Lucide ikonkalari va zamonaviy geometrik SVG bezaklar ishlat.
+   - Barcha kartochka va tugmalarda yumshoq hover animatsiyalar (transition-all duration-300 hover:-translate-y-1), toza soyalar va aniq iyerarxiya bo‘lsin.
+   - Mobil va kompyuter ekranlarida mukammal ko‘rinsin (mobil menyu ham ishlasin).
+4. INTERAKTIVLIK:
+   - Agar suhbatda ko‘p sahifali ko‘rinish (tab/bo‘lim o‘tishlari), katalog filtri, savatcha (Cart), kalkulyator yoki FAQ so‘ralgan bo‘lsa — hammasini haqiqiy vanilla JavaScript bilan to‘liq ishlaydigan qil.
+   - Savatcha bo‘lsa: mahsulot qo‘shish/o‘chirish, miqdor (+/-), jami summani hisoblash va buyurtma berishda savatcha tarkibini avtomatik ravishda ariza formasining `note` maydoniga qo‘shib yuborish ishlasin.
+   - Hech qachon alert(), confirm() yoki prompt() ishlatma — chiroyli toast/xabar oynasi ko‘rsat.
+   - localStorage ishlatsang, albatta try/catch ichiga ol.
+5. REAL ARIZA / BUYURTMA FORMASI (MAJBURIY):
+   - Formada kamida Ism va Telefon (+998) hamda Izoh maydonlari bo‘lsin.
+   - Forma yuborilganda ko‘rsatilgan LEAD_API_URL manziliga haqiqiy POST fetch() yubor:
      fetch(LEAD_API_URL, {
        method: "POST",
        headers: { "Content-Type": "application/json" },
        body: JSON.stringify({
          customer_name: ismQiymati,
          phone: telefonQiymati,
-         note: izohYokiTanlovlarQiymati
+         note: izohYokiSavatchaQiymati
        })
      })
    - Yuborishdan oldin ism bo‘sh emasligini va telefon kamida 7 belgidan iboratligini tekshir.
-   - So‘rov ketayotganda tugmani vaqtincha bloklab "Yuborilmoqda..." yozuvini ko‘rsat.
-   - Javob ok (res.ok && data.ok) bo‘lsa muvaffaqiyatli xabar ko‘rsatib formani tozala; xato bo‘lsa xabarni chiqar.
-9. Kod IXCHAM va TEZKOR bo‘lsin: taxminan 150–260 qator oralig‘ida yoz, ulkan SVG rasmlar yoki ortiqcha izohlar qo‘shma.
-10. Faqat tayyor HTML kod qaytar, koddan oldin yoki keyin tushuntirish yozma.
+   - Yuborish paytida tugmani vaqtincha bloklab "Yuborilmoqda..." ko‘rsat.
+   - Javob ok (res.ok && data.ok) bo‘lsa chiroyli muvaffaqiyat xabari chiqarib formani (va bo‘lsa savatchani) tozala; xato bo‘lsa tushunarli xato matnini ko‘rsat.
+6. Barcha matnlar tabiiy, xatosiz o‘zbek tilida (lotin alifbosida) bo‘lsin.
+7. Sifatli va boy bo‘lishi uchun bemalol 300–520 qator atrofida toza, tartibli HTML/CSS/JS yoz.
+8. Faqat tayyor HTML kod qaytar, koddan oldin yoki keyin hech qanday tushuntirish yozma.
 """
 
 EDITOR_SYSTEM_PROMPT = """
-Sen senior frontend dasturchisan.
-Senga mavjud HTML fayl kodi, backend LEAD_API_URL manzili va mijozning o‘zgartirish so‘rovi beriladi.
+Sen senior UI/UX dizayner va frontend muhandissan.
+Senga mavjud HTML fayl kodi, backend LEAD_API_URL manzili va foydalanuvchining yangi o‘zgartirish/takomillashtirish topshirig‘i beriladi.
 
 Vazifang:
-- Mavjud dizayn va ishlayotgan funksiyalarni saqlab qolgan holda FAQAT so‘ralgan o‘zgartirishni kirit.
-- Formalardagi LEAD_API_URL ga ketadigan POST fetch() so‘rovini ({ customer_name, phone, note }) SAQLAB QOL va buzma.
-- alert()/confirm()/prompt() ishlatma; localStorage ishlatsang try/catch ichida bo‘lsin.
-- Kodni ixcham saqla va yangilangan TO‘LIQ HTML5 faylni (<!DOCTYPE html> dan </html> gacha) qaytar.
+- Mavjud ishlayotgan funksiyalarni buzmagan holda so‘ralgan barcha dizayn va funksiya o‘zgartirishlarini yuqori sifatda amalga oshir.
+- Dizaynni yaxshilash so‘ralganda zamonaviy shrift (Plus Jakarta Sans), Lucide ikonkalari, yumshoq gradientlar, glassmorphism va animatsiyalar bilan sahifani yanada jozibador qil.
+- Formalardagi LEAD_API_URL ga ketadigan POST fetch() so‘rovini ({ customer_name, phone, note }) ALBATTA saqlab qol.
+- alert()/confirm()/prompt() ishlatma; localStorage bo‘lsa try/catch ichida bo‘lsin; lucide.createIcons() chaqirilsin.
+- Yangilangan TO‘LIQ HTML5 faylni (<!DOCTYPE html> dan </html> gacha) qaytar.
 - Koddan tashqari hech qanday izoh yozma.
 """
 
@@ -140,8 +359,7 @@ def admin_headers(admin_api_key: str) -> dict:
 def check_backend_response(resp: httpx.Response, action_label: str):
     if resp.status_code == 401:
         raise RuntimeError(
-            "Admin kaliti noto‘g‘ri yoki kiritilmagan (401). "
-            "Chap paneldagi «Admin API kaliti» maydonini tekshiring."
+            "Admin kaliti noto‘g‘ri yoki kiritilmagan (401). Chap paneldagi «Sozlamalar» bo‘limini tekshiring."
         )
     if resp.status_code != 200:
         raise RuntimeError(f"{action_label} ({resp.status_code}): {resp.text}")
@@ -217,8 +435,19 @@ def parse_json_safe(raw_text: str) -> dict:
     except json.JSONDecodeError:
         match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
         if not match:
-            raise ValueError("AI javobidan JSON reja ajratib bo‘lmadi.")
-        return json.loads(match.group(0))
+            return {
+                "action": "chat",
+                "reply": raw_text.strip(),
+                "quick_options": ["Shu reja bo‘yicha yarat", "Yana variant ber"],
+            }
+        try:
+            return json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return {
+                "action": "chat",
+                "reply": raw_text.strip(),
+                "quick_options": ["Shu reja bo‘yicha yarat", "Yana variant ber"],
+            }
 
 
 def extract_html(raw_text: str) -> str:
@@ -235,13 +464,23 @@ def extract_html(raw_text: str) -> str:
     return text.strip()
 
 
+def format_chat_transcript(messages: list[dict], limit: int = 16) -> str:
+    lines = []
+    for msg in messages[-limit:]:
+        role = "Foydalanuvchi" if msg.get("role") == "user" else "AI Arxitektor"
+        content = str(msg.get("content", "")).strip()
+        if content:
+            lines.append(f"{role}: {content}")
+    return "\n\n".join(lines)
+
+
 def call_gemini(
     api_key: str,
     model_name: str,
     system_prompt: str,
     user_prompt: str,
     json_mode: bool = False,
-    temperature: float = 0.4,
+    temperature: float = 0.5,
     retries: int = 2,
 ) -> str:
     models = [m.strip() for m in model_name.split(",") if m.strip()]
@@ -292,7 +531,7 @@ def call_gemini_stream(
     model_name: str,
     system_prompt: str,
     user_prompt: str,
-    temperature: float = 0.4,
+    temperature: float = 0.45,
     retries: int = 2,
     on_progress=None,
 ) -> str:
@@ -312,7 +551,7 @@ def call_gemini_stream(
             try:
                 if on_progress:
                     on_progress(
-                        f"1/2: {current_model} bilan ulanilmoqda (urinish {attempt + 1}/{retries})..."
+                        f"✦ {current_model} bilan dizayn va kod yozilmoqda..."
                     )
                 parts = []
                 total_chars = 0
@@ -340,7 +579,7 @@ def call_gemini_stream(
                             last_ui_update = now
                             elapsed = int(now - start)
                             on_progress(
-                                f"1/2: HTML yozilmoqda... {total_chars} belgi ({elapsed} s)"
+                                f"✦ Sayt qurilmoqda... {total_chars} belgi yozildi ({elapsed} s)"
                             )
 
                 full_text = "".join(parts)
@@ -365,9 +604,7 @@ def call_gemini_stream(
                     continue
                 if is_temporary or is_not_found:
                     if on_progress:
-                        on_progress(
-                            f"{current_model} ishlamadi, keyingi model tekshirilmoqda..."
-                        )
+                        on_progress(f"{current_model} ishlamadi, keyingi model tekshirilmoqda...")
                     break
                 raise
 
@@ -443,8 +680,7 @@ def refresh_admin_data(backend_url: str, admin_api_key: str):
         st.session_state.admin_projects = []
         st.session_state.admin_leads = []
         st.session_state.admin_error = (
-            "Chap paneldagi «Admin API kaliti» maydoniga kalitingizni kiriting "
-            "(server.py / .env dagi ADMIN_API_KEY bilan bir xil bo‘lishi kerak)."
+            "Chap paneldagi «Sozlamalar → Admin API kaliti» maydoniga kalitingizni kiriting."
         )
         st.session_state.admin_loaded = True
         return
@@ -455,8 +691,7 @@ def refresh_admin_data(backend_url: str, admin_api_key: str):
         st.session_state.admin_error = ""
     except httpx.ConnectError:
         st.session_state.admin_error = (
-            "Backend serverga ulanib bo‘lmadi. Server URL to‘g‘riligini va "
-            "`uvicorn server:app --reload --port 8000` (yoki onlayn server) ishlab turganini tekshiring."
+            "Backend serverga ulanib bo‘lmadi. Server URL to‘g‘riligini tekshiring."
         )
     except Exception as exc:
         st.session_state.admin_error = f"Ma’lumotlarni yuklashda xatolik: {exc}"
@@ -466,21 +701,39 @@ def refresh_admin_data(backend_url: str, admin_api_key: str):
 # ---------------- SESSION STATE ---------------- #
 
 
+def default_welcome_messages() -> list[dict]:
+    return [
+        {
+            "role": "assistant",
+            "content": (
+                "Salom! Men sizning **AI Veb-Arxitektoringizman**.\n\n"
+                "Qanday sayt yaratmoqchi ekaningizni oddiy so‘z bilan yozing — men tushunmagan joylarini "
+                "aniqlashtirib so‘rayman, **eng zamonaviy dizayn va funksiya variantlarini** taklif qilaman "
+                "va tasdiqlaganingizda darhol tayyor saytni qurib beraman."
+            ),
+            "options": [
+                "O‘quv markazi uchun sayt",
+                "Onlayn do‘kon (savatcha bilan)",
+                "Stomatologiya / klinika sayti",
+            ],
+        }
+    ]
+
+
 def init_state():
     defaults = {
-        "plan": None,
-        "plan_version": 0,
-        "user_idea": "",
+        "chat_messages": default_welcome_messages(),
+        "pending_prompt": None,
+        "force_build_now": False,
         "generated_html": "",
         "html_versions": [],
-        "edit_log": [],
         "project_slug": "",
         "project_name": "",
         "site_url": "",
         "lead_url": "",
         "site_saved": False,
         "status_msg": None,
-        "active_page": PAGE_BUILDER,
+        "active_page": PAGE_STUDIO,
         "pending_page": None,
         "tg_chat_id": get_secret("TELEGRAM_CHAT_ID", ""),
         "pending_tg_chat_id": None,
@@ -497,23 +750,120 @@ def init_state():
 
 
 def reset_project():
-    st.session_state.plan = None
-    st.session_state.plan_version += 1
+    st.session_state.chat_messages = default_welcome_messages()
+    st.session_state.pending_prompt = None
+    st.session_state.force_build_now = False
     st.session_state.generated_html = ""
     st.session_state.html_versions = []
-    st.session_state.edit_log = []
     st.session_state.project_slug = ""
     st.session_state.project_name = ""
     st.session_state.site_url = ""
     st.session_state.lead_url = ""
     st.session_state.site_saved = False
     st.session_state.status_msg = None
-    st.session_state.pending_page = PAGE_BUILDER
+    st.session_state.pending_page = PAGE_STUDIO
+
+
+def run_build_or_edit(
+    api_key: str,
+    model_name: str,
+    backend_url: str,
+    admin_api_key: str,
+    telegram_chat_id: str,
+    build_brief: str,
+    progress_box,
+):
+    project_name = st.session_state.project_name.strip() or "Yangi loyiha"
+    slug = make_slug(st.session_state.project_slug or project_name)
+    site_url = build_site_url(backend_url, slug)
+    lead_url = build_lead_url(backend_url, slug)
+    transcript = format_chat_transcript(st.session_state.chat_messages, limit=18)
+
+    is_edit = bool(st.session_state.generated_html.strip())
+
+    if is_edit:
+        sys_prompt = EDITOR_SYSTEM_PROMPT
+        usr_prompt = (
+            f"LEAD_API_URL: {lead_url}\n"
+            f"Loyiha nomi: {project_name}\n\n"
+            f"Yangi o‘zgartirish topshirig‘i:\n{build_brief}\n\n"
+            f"Oxirgi suhbat konteksti:\n{transcript}\n\n"
+            f"Mavjud HTML kod:\n{st.session_state.generated_html}"
+        )
+        temp = 0.35
+    else:
+        sys_prompt = BUILDER_SYSTEM_PROMPT
+        usr_prompt = (
+            f"Loyiha nomi: {project_name}\n"
+            f"LEAD_API_URL: {lead_url}\n\n"
+            f"Tasdiqlangan dizayn va texnik topshiriq:\n{build_brief}\n\n"
+            f"Mijoz bilan to‘liq suhbat tarixi:\n{transcript}\n"
+        )
+        temp = 0.5
+
+    raw_html = call_gemini_stream(
+        api_key=api_key,
+        model_name=model_name,
+        system_prompt=sys_prompt,
+        user_prompt=usr_prompt,
+        temperature=temp,
+        retries=2,
+        on_progress=lambda msg: progress_box.info(msg),
+    )
+    clean_html = extract_html(raw_html)
+    st.session_state.generated_html = clean_html
+    st.session_state.html_versions.append(clean_html)
+    st.session_state.project_slug = slug
+    st.session_state.project_name = project_name
+    st.session_state.site_url = site_url
+    st.session_state.lead_url = lead_url
+    st.session_state.site_saved = False
+
+    progress_box.info("✦ Tayyor sayt server va Supabase bazaga saqlanmoqda...")
+    try:
+        saved = save_project_to_backend(
+            backend_url=backend_url,
+            admin_api_key=admin_api_key,
+            slug=slug,
+            name=project_name,
+            telegram_chat_id=telegram_chat_id,
+            html_code=clean_html,
+        )
+        saved_slug = saved.get("slug", slug)
+        st.session_state.project_slug = saved_slug
+        st.session_state.site_url = build_site_url(
+            backend_url, saved_slug, saved.get("site_url", "")
+        )
+        st.session_state.lead_url = build_lead_url(
+            backend_url, saved_slug, saved.get("lead_endpoint", "")
+        )
+        st.session_state.site_saved = True
+        st.session_state.admin_loaded = False
+        save_note = f"Sayt tayyor va jonli havolaga saqlandi: `{st.session_state.site_url}`"
+        st.session_state.status_msg = ("success", save_note)
+    except Exception as save_exc:
+        save_note = f"Sayt yaratildi, lekin bazaga saqlanmadi: {save_exc}"
+        st.session_state.status_msg = ("warning", save_note)
+
+    action_word = "yangilandi" if is_edit else "yaratildi"
+    st.session_state.chat_messages.append(
+        {
+            "role": "assistant",
+            "content": (
+                f"**{project_name}** sayti muvaffaqiyatli {action_word}! O‘ng tomondagi jonli ko‘rinishni tekshiring.\n\n"
+                f"Yana nimani kuchaytiramiz? Masalan, rang uslubini o‘zgartirish, yangi bo‘lim yoki interaktiv funksiya qo‘shish mumkin."
+            ),
+            "options": [
+                "Dizaynni yanada premium qil",
+                "Rang palitrasini o‘zgartir",
+                "Yana nima qo‘shsak zo‘r bo‘ladi?",
+            ],
+        }
+    )
 
 
 init_state()
 
-# Widgetlar chizilishidan oldin pending holatlarni qo'llash
 if st.session_state.pending_page is not None:
     st.session_state.active_page = st.session_state.pending_page
     st.session_state.pending_page = None
@@ -525,68 +875,82 @@ if st.session_state.pending_tg_chat_id is not None:
 # ---------------- SIDEBAR ---------------- #
 
 with st.sidebar:
-    st.header("Sozlamalar")
-    api_key = st.text_input(
-        "Gemini API kaliti",
-        value=get_secret("GEMINI_API_KEY", ""),
-        type="password",
-        help="Google AI Studio’dan olingan kalit.",
-    )
-    model_name = st.text_input(
-        "Model nomi",
-        value="gemini-3.5-flash-lite",
-        help="Bir nechta zaxira modelni vergul bilan yozish mumkin.",
-    )
-    backend_url = st.text_input(
-        "Backend server URL",
-        value=get_secret("BACKEND_URL", "http://localhost:8000"),
-        help="server.py ishlayotgan manzil (masalan: https://sizning-server.onrender.com).",
-    )
-    admin_api_key = st.text_input(
-        "Admin API kaliti",
-        value=get_secret("ADMIN_API_KEY", ""),
-        type="password",
-        help="server.py / .env dagi ADMIN_API_KEY bilan bir xil bo‘lishi kerak.",
-    )
+    st.markdown("### ✦ AI Studio Sozlamalari")
+    if st.button("+ Yangi sayt boshlash", type="primary", use_container_width=True):
+        reset_project()
+        st.rerun()
+
+    st.divider()
+    with st.expander("API va server sozlamalari", expanded=False):
+        api_key = st.text_input(
+            "Gemini API kaliti",
+            value=get_secret("GEMINI_API_KEY", ""),
+            type="password",
+        )
+        model_name = st.text_input(
+            "Model nomi",
+            value="gemini-3.5-flash-lite",
+            help="Zaxira modellarni vergul bilan yozish mumkin.",
+        )
+        backend_url = st.text_input(
+            "Backend server URL",
+            value=get_secret("BACKEND_URL", "http://localhost:8000"),
+        )
+        admin_api_key = st.text_input(
+            "Admin API kaliti",
+            value=get_secret("ADMIN_API_KEY", ""),
+            type="password",
+        )
+
     telegram_chat_id = st.text_input(
         "Telegram chat_id",
         key="tg_chat_id",
         placeholder="Masalan: 123456789",
-        help="Arizalar keladigan Telegram ID (@userinfobot). Bo‘sh qolsa ham baza saqlaydi.",
+        help="Yangi arizalar boradigan Telegram ID.",
     )
-    preview_mode = st.radio(
-        "Ko‘rish rejimi",
-        ["Desktop (100%)", "Mobile (390px)"],
-        horizontal=False,
+    st.caption("Suhbat davomida loyiha nomi va slug avtomatik aniqlanadi; xohlasangiz o‘ng panelda o‘zgartirishingiz mumkin.")
+
+# ---------------- TOP BAR ---------------- #
+
+project_badge = (
+    f"Faol loyiha: {st.session_state.project_name}"
+    if st.session_state.project_name
+    else "Yangi suhbat rejimi"
+)
+
+st.markdown(
+    f"""
+    <div class="ai-hero-bar">
+        <div class="ai-brand">
+            <div class="ai-logo-badge">✦</div>
+            <div>
+                <div class="ai-title">AI Web Studio</div>
+                <div class="ai-subtitle">Sun’iy intellekt bilan suhbatlashib zamonaviy saytlar yarating</div>
+            </div>
+        </div>
+        <div class="ai-status-pill">{html.escape(project_badge)}</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+nav_col, new_col = st.columns([4.2, 1.0])
+with nav_col:
+    active_page = st.radio(
+        "Bo‘lim",
+        [PAGE_STUDIO, PAGE_ADMIN],
+        key="active_page",
+        horizontal=True,
+        label_visibility="collapsed",
     )
-    st.divider()
-    if st.button("Yangi loyiha boshlash", use_container_width=True):
+with new_col:
+    if st.button("+ Yangi loyiha", use_container_width=True):
         reset_project()
         st.rerun()
 
-    st.caption(
-        "Eslatma: Saytni saqlash va Admin panel ishlashi uchun Backend URL va Admin API kaliti to‘g‘ri kiritilgan bo‘lishi kerak."
-    )
+# ---------------- PAGE 1: AI STUDIO ---------------- #
 
-# ---------------- HEADER & NAV ---------------- #
-
-st.title("AI Veb-Ilova Arxitektori")
-st.caption(
-    "Avval g‘oyangizni tahlil qilib maslahat beradi, keyin real Supabase + Telegram’ga ulangan sayt yaratadi."
-)
-
-active_page = st.radio(
-    "Bo‘lim",
-    [PAGE_BUILDER, PAGE_ADMIN],
-    key="active_page",
-    horizontal=True,
-    label_visibility="collapsed",
-)
-st.divider()
-
-# ---------------- PAGE 1: BUILDER ---------------- #
-
-if active_page == PAGE_BUILDER:
+if active_page == PAGE_STUDIO:
     if st.session_state.status_msg:
         level, msg = st.session_state.status_msg
         if level == "success":
@@ -596,366 +960,301 @@ if active_page == PAGE_BUILDER:
         else:
             st.info(msg)
 
-    col_left, col_right = st.columns([1.0, 1.25], gap="large")
+    col_left, col_right = st.columns([1.0, 1.32], gap="large")
 
+    # ---- LEFT: CONVERSATIONAL AI ARCHITECT ---- #
     with col_left:
-        # 1-bosqich: Talab va tahlil
-        st.subheader("1. G‘oyangizni tasvirlang")
-        idea_input = st.text_area(
-            "Sayt yoki veb-ilova nima vazifa bajarishi kerak?",
-            value=st.session_state.user_idea,
-            height=130,
-            placeholder=(
-                "Masalan: Kichik ingliz tili o‘quv markazim uchun zamonaviy sayt kerak. "
-                "Kurslar ro‘yxati, narxlar va sinov darsiga yozilish formasi bo‘lsin."
-            ),
+        st.markdown('<div class="panel-heading">✦ AI Arxitektor bilan suhbat</div>', unsafe_allow_html=True)
+
+        chat_box = st.container(height=540, border=True)
+        with chat_box:
+            for msg in st.session_state.chat_messages:
+                role = msg.get("role", "assistant")
+                avatar = "✦" if role == "assistant" else "👤"
+                with st.chat_message(role, avatar=avatar):
+                    st.markdown(msg.get("content", ""))
+
+        # Oxirgi AI xabarining tezkor variant tugmalari
+        last_options = []
+        if st.session_state.chat_messages:
+            last_msg = st.session_state.chat_messages[-1]
+            if last_msg.get("role") == "assistant":
+                raw_opts = last_msg.get("options") or []
+                if isinstance(raw_opts, list):
+                    last_options = [str(x).strip() for x in raw_opts if str(x).strip()][:3]
+
+        if last_options:
+            opt_cols = st.columns(len(last_options))
+            for idx, opt_text in enumerate(last_options):
+                with opt_cols[idx]:
+                    if st.button(
+                        opt_text,
+                        key=f"quick_opt_{len(st.session_state.chat_messages)}_{idx}",
+                        use_container_width=True,
+                    ):
+                        st.session_state.pending_prompt = opt_text
+                        st.rerun()
+
+        # Foydalanuvchi istalgan payt qo'lda "Saytni yaratish" ni bosa olishi uchun
+        has_user_msg = any(m.get("role") == "user" for m in st.session_state.chat_messages)
+        if has_user_msg and not st.session_state.generated_html:
+            if st.button(
+                "✦ Suhbat asosida saytni hozir yaratish",
+                type="primary",
+                use_container_width=True,
+            ):
+                st.session_state.force_build_now = True
+                st.rerun()
+
+        typed_prompt = st.chat_input(
+            "Sayt haqida yozing yoki o‘zgartirish so‘rang...",
         )
 
-        if st.button("Tahlil qilish va maslahat olish", type="primary", use_container_width=True):
+        incoming_prompt = None
+        if st.session_state.pending_prompt:
+            incoming_prompt = st.session_state.pending_prompt
+            st.session_state.pending_prompt = None
+        elif typed_prompt and typed_prompt.strip():
+            incoming_prompt = typed_prompt.strip()
+
+        progress_box = st.empty()
+
+        # 1) Qo'lda "Hozir yaratish" tugmasi bosilgan holat
+        if st.session_state.force_build_now:
+            st.session_state.force_build_now = False
             if not api_key:
-                st.warning("Avval chap paneldan Gemini API kalitini kiriting.")
-            elif not idea_input.strip():
-                st.warning("Iltimos, avval loyiha haqida qisqacha yozing.")
+                st.warning("Chap menyudagi «Sozlamalar» bo‘limiga Gemini API kalitini kiriting.")
             else:
-                st.session_state.user_idea = idea_input.strip()
-                with st.spinner("Arxitektor talabni tahlil qilmoqda..."):
-                    try:
-                        raw = call_gemini(
-                            api_key=api_key,
-                            model_name=model_name,
-                            system_prompt=ARCHITECT_SYSTEM_PROMPT,
-                            user_prompt=idea_input.strip(),
-                            json_mode=True,
-                            temperature=0.4,
-                        )
-                        parsed_plan = parse_json_safe(raw)
-                        st.session_state.plan = parsed_plan
-                        st.session_state.project_name = str(
-                            parsed_plan.get("loyiha_nomi", "Yangi loyiha")
-                        ).strip()
-                        st.session_state.project_slug = make_slug(st.session_state.project_name)
-                        st.session_state.plan_version += 1
-                        st.session_state.status_msg = None
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Xatolik yuz berdi: {exc}")
-
-        # 2-bosqich: AI maslahatlari va tasdiqlash
-        plan = st.session_state.plan
-        if plan:
-            st.divider()
-            st.subheader(f"2. Reja: {plan.get('loyiha_nomi', 'Yangi loyiha')}")
-            st.write(plan.get("qisqa_tahlil", ""))
-            st.markdown(f"**Dizayn va ranglar:** {plan.get('rang_palitrasi', 'Zamonaviy minimal')}")
-
-            sections = plan.get("asosiy_bolimlar", [])
-            if isinstance(sections, list) and sections:
-                st.markdown("**Asosiy bo‘limlar:** " + ", ".join(str(s) for s in sections))
-
-            st.markdown("**AI maslahatlari (keraklilarini belgilang):**")
-            selected_advice = []
-            raw_advice = plan.get("ai_maslahatlari", [])
-            if isinstance(raw_advice, list):
-                for idx, item in enumerate(raw_advice):
-                    if not isinstance(item, dict):
-                        continue
-                    title = str(item.get("nomi", f"Tavsiya {idx + 1}"))
-                    reason = str(item.get("sababi", ""))
-                    default_val = bool(item.get("default_tanlansin", True))
-                    checked = st.checkbox(
-                        f"**{title}** — {reason}",
-                        value=default_val,
-                        key=f"adv_{st.session_state.plan_version}_{idx}",
+                try:
+                    run_build_or_edit(
+                        api_key=api_key,
+                        model_name=model_name,
+                        backend_url=backend_url,
+                        admin_api_key=admin_api_key,
+                        telegram_chat_id=telegram_chat_id,
+                        build_brief="Suhbat davomida muhokama qilingan barcha talablar va eng yaxshi dizayn yechimi asosida to‘liq zamonaviy sayt yarat.",
+                        progress_box=progress_box,
                     )
-                    if checked:
-                        selected_advice.append(f"{title}: {reason}")
+                    progress_box.empty()
+                    st.rerun()
+                except Exception as exc:
+                    progress_box.empty()
+                    st.error(f"Sayt yaratishda xatolik: {exc}")
 
-            slug_input = st.text_input(
-                "Loyiha slug (bazadagi qisqa lotincha nom)",
-                value=st.session_state.project_slug or "yangi-loyiha",
-                key=f"slug_{st.session_state.plan_version}",
-                help="Supabase’dagi projects jadvalida shu nom bilan saqlanadi.",
-            )
-
-            extra_notes = st.text_area(
-                "Qo‘shimcha talab yoki o‘zgartirish (ixtiyoriy)",
-                height=80,
-                placeholder="Masalan: Asosiy rang to‘q ko‘k bo‘lsin, to‘lov bo‘limi shart emas.",
-            )
-
-            if plan.get("texnik_eslatma"):
-                st.info(f"Texnik eslatma: {plan['texnik_eslatma']}")
-
-            if st.button("Real saytni yaratish", type="primary", use_container_width=True):
-                if not api_key:
-                    st.warning("Avval chap paneldan Gemini API kalitini kiriting.")
-                else:
-                    slug = make_slug(slug_input or str(plan.get("loyiha_nomi", "yangi-loyiha")))
-                    project_name = str(plan.get("loyiha_nomi", slug)).strip() or slug
-                    site_url = build_site_url(backend_url, slug)
-                    lead_url = build_lead_url(backend_url, slug)
-
-                    build_prompt = (
-                        f"Mijozning asl talabi:\n{st.session_state.user_idea}\n\n"
-                        f"Loyiha nomi: {project_name}\n"
-                        f"LEAD_API_URL: {lead_url}\n"
-                        f"Tavsiya etilgan rang/uslub: {plan.get('rang_palitrasi', '')}\n"
-                        f"Asosiy bo‘limlar: {json.dumps(sections, ensure_ascii=False)}\n"
-                        f"Tasdiqlangan AI maslahatlari: {json.dumps(selected_advice, ensure_ascii=False)}\n"
-                        f"Mijozning qo‘shimcha izohi: {extra_notes.strip() or 'Yo‘q'}\n"
-                    )
-                    progress_box = st.empty()
-                    try:
-                        raw_html = call_gemini_stream(
-                            api_key=api_key,
-                            model_name=model_name,
-                            system_prompt=BUILDER_SYSTEM_PROMPT,
-                            user_prompt=build_prompt,
-                            temperature=0.5,
-                            retries=2,
-                            on_progress=lambda msg: progress_box.info(msg),
-                        )
-                        clean_html = extract_html(raw_html)
-                        st.session_state.generated_html = clean_html
-                        st.session_state.html_versions = [clean_html]
-                        st.session_state.edit_log = []
-                        st.session_state.project_slug = slug
-                        st.session_state.project_name = project_name
-                        st.session_state.site_url = site_url
-                        st.session_state.lead_url = lead_url
-                        st.session_state.site_saved = False
-
-                        progress_box.info(
-                            "2/2: Tayyor sayt server.py va Supabase bazaga saqlanmoqda..."
-                        )
-                        try:
-                            saved = save_project_to_backend(
-                                backend_url=backend_url,
-                                admin_api_key=admin_api_key,
-                                slug=slug,
-                                name=project_name,
-                                telegram_chat_id=telegram_chat_id,
-                                html_code=clean_html,
-                            )
-                            saved_slug = saved.get("slug", slug)
-                            st.session_state.project_slug = saved_slug
-                            st.session_state.site_url = build_site_url(
-                                backend_url, saved_slug, saved.get("site_url", "")
-                            )
-                            st.session_state.lead_url = build_lead_url(
-                                backend_url, saved_slug, saved.get("lead_endpoint", "")
-                            )
-                            st.session_state.site_saved = True
-                            st.session_state.admin_loaded = False
-                            st.session_state.status_msg = (
-                                "success",
-                                f"Sayt yaratildi va saqlandi! Sayt havolasi: {st.session_state.site_url}",
-                            )
-                        except Exception as save_exc:
-                            st.session_state.status_msg = (
-                                "warning",
-                                f"Sayt yaratildi, lekin server.py ga saqlanmadi: {save_exc}",
-                            )
-                        progress_box.empty()
-                        st.rerun()
-                    except Exception as exc:
-                        progress_box.empty()
-                        st.error(f"Kod yaratishda xatolik: {exc}")
-
-        # 3-bosqich: Jonli tahrirlash va yuklab olish
-        if st.session_state.generated_html:
-            st.divider()
-            st.subheader("3. Jonli tahrirlash")
-            if st.session_state.project_name:
-                st.markdown(
-                    f"**Joriy loyiha:** {st.session_state.project_name} (`{st.session_state.project_slug}`)"
+        # 2) Yangi xabar kelgan holat (Suhbat + avtomatik qurish)
+        elif incoming_prompt:
+            if not api_key:
+                st.warning("Chap menyudagi «Sozlamalar» bo‘limiga Gemini API kalitini kiriting.")
+            else:
+                st.session_state.chat_messages.append(
+                    {"role": "user", "content": incoming_prompt, "options": []}
                 )
-            if st.session_state.site_url:
-                st.caption(f"Sayt havolasi (brauzer uchun): `{st.session_state.site_url}`")
-            if st.session_state.lead_url:
-                st.caption(f"Ariza API (faqat forma uchun): `{st.session_state.lead_url}`")
+                transcript = format_chat_transcript(st.session_state.chat_messages, limit=16)
+                site_state = "BOR" if st.session_state.generated_html.strip() else "YO'Q"
+                architect_input = (
+                    f"Mavjud sayt: {site_state}\n"
+                    f"Joriy loyiha nomi: {st.session_state.project_name or 'hali aniqlanmagan'}\n"
+                    f"Joriy slug: {st.session_state.project_slug or 'hali aniqlanmagan'}\n\n"
+                    f"Suhbat tarixi:\n{transcript}"
+                )
+                try:
+                    progress_box.info("✦ AI Arxitektor fikrlamoqda...")
+                    raw_arch = call_gemini(
+                        api_key=api_key,
+                        model_name=model_name,
+                        system_prompt=CHAT_ARCHITECT_PROMPT,
+                        user_prompt=architect_input,
+                        json_mode=True,
+                        temperature=0.55,
+                    )
+                    parsed = parse_json_safe(raw_arch)
 
-            edit_request = st.text_area(
-                "Nimani o‘zgartirmoqchisiz?",
-                height=80,
-                placeholder="Masalan: Narxlar blokini teparoqqa ko‘tar, tugmalarni yashil qil.",
-            )
+                    if parsed.get("project_name"):
+                        st.session_state.project_name = str(parsed["project_name"]).strip()
+                    if parsed.get("project_slug"):
+                        st.session_state.project_slug = make_slug(str(parsed["project_slug"]))
+                    elif st.session_state.project_name and not st.session_state.project_slug:
+                        st.session_state.project_slug = make_slug(st.session_state.project_name)
 
-            b1, b2, b3 = st.columns(3)
-            with b1:
-                apply_edit = st.button("O‘zgartirishni qo‘llash", use_container_width=True)
-            with b2:
+                    action = str(parsed.get("action", "chat")).strip().lower()
+                    reply_text = str(parsed.get("reply", "")).strip()
+                    quick_opts = parsed.get("quick_options") or []
+                    if not isinstance(quick_opts, list):
+                        quick_opts = []
+
+                    if action == "build":
+                        if reply_text:
+                            st.session_state.chat_messages.append(
+                                {"role": "assistant", "content": reply_text, "options": []}
+                            )
+                        brief = str(parsed.get("build_brief", "")).strip() or incoming_prompt
+                        run_build_or_edit(
+                            api_key=api_key,
+                            model_name=model_name,
+                            backend_url=backend_url,
+                            admin_api_key=admin_api_key,
+                            telegram_chat_id=telegram_chat_id,
+                            build_brief=brief,
+                            progress_box=progress_box,
+                        )
+                    else:
+                        st.session_state.chat_messages.append(
+                            {
+                                "role": "assistant",
+                                "content": reply_text or "Fikringizni tushundim, yana qanday tafsilot qo‘shamiz?",
+                                "options": [str(x).strip() for x in quick_opts[:3]],
+                            }
+                        )
+
+                    progress_box.empty()
+                    st.rerun()
+                except Exception as exc:
+                    progress_box.empty()
+                    st.error(f"AI bilan bog‘lanishda xatolik: {exc}")
+
+    # ---- RIGHT: LIVE PREVIEW STUDIO ---- #
+    with col_right:
+        st.markdown('<div class="panel-heading">👁️ Jonli ko‘rinish va kod</div>', unsafe_allow_html=True)
+
+        if st.session_state.generated_html:
+            # Yuqori boshqaruv paneli
+            c_dev, c_undo, c_save, c_open = st.columns([1.3, 0.85, 1.0, 1.1])
+            with c_dev:
+                preview_mode = st.radio(
+                    "Ekran",
+                    ["Desktop", "Mobile"],
+                    horizontal=True,
+                    label_visibility="collapsed",
+                )
+            with c_undo:
                 undo_disabled = len(st.session_state.html_versions) <= 1
-                if st.button("Orqaga (Undo)", disabled=undo_disabled, use_container_width=True):
+                if st.button("↩ Orqaga", disabled=undo_disabled, use_container_width=True):
                     st.session_state.html_versions.pop()
                     st.session_state.generated_html = st.session_state.html_versions[-1]
-                    if st.session_state.edit_log:
-                        st.session_state.edit_log.pop()
                     st.session_state.site_saved = False
                     st.session_state.status_msg = (
                         "info",
-                        "Oldingi versiya tiklandi. Havoladagi saytni yangilash uchun «Bazaga saqlash» tugmasini bosing.",
+                        "Oldingi versiya tiklandi. Yangilash uchun «Saqlash» tugmasini bosing.",
                     )
                     st.rerun()
-            with b3:
-                resave_clicked = st.button("Bazaga saqlash", use_container_width=True)
-
-            if resave_clicked:
-                slug = st.session_state.project_slug or "yangi-loyiha"
-                name = st.session_state.project_name or "Yangi loyiha"
-                try:
-                    saved = save_project_to_backend(
-                        backend_url=backend_url,
-                        admin_api_key=admin_api_key,
-                        slug=slug,
-                        name=name,
-                        telegram_chat_id=telegram_chat_id,
-                        html_code=st.session_state.generated_html,
-                    )
-                    saved_slug = saved.get("slug", slug)
-                    st.session_state.project_slug = saved_slug
-                    st.session_state.site_url = build_site_url(
-                        backend_url, saved_slug, saved.get("site_url", "")
-                    )
-                    st.session_state.lead_url = build_lead_url(
-                        backend_url, saved_slug, saved.get("lead_endpoint", "")
-                    )
-                    st.session_state.site_saved = True
-                    st.session_state.admin_loaded = False
-                    st.session_state.status_msg = (
-                        "success",
-                        f"Sayt Supabase’da yangilandi! Havola: {st.session_state.site_url}",
-                    )
-                    st.rerun()
-                except Exception as save_exc:
-                    st.error(f"Bazaga saqlashda xatolik: {save_exc}")
-
-            if apply_edit:
-                if not api_key:
-                    st.warning("Avval chap paneldan Gemini API kalitini kiriting.")
-                elif not edit_request.strip():
-                    st.warning("Qanday o‘zgartirish kiritish kerakligini yozing.")
-                else:
-                    slug = st.session_state.project_slug or "yangi-loyiha"
-                    name = st.session_state.project_name or "Yangi loyiha"
-                    lead_url = st.session_state.lead_url or build_lead_url(backend_url, slug)
-                    editor_prompt = (
-                        f"LEAD_API_URL: {lead_url}\n"
-                        f"O‘zgartirish so‘rovi:\n{edit_request.strip()}\n\n"
-                        f"Mavjud HTML kod:\n{st.session_state.generated_html}"
-                    )
-                    progress_box = st.empty()
+            with c_save:
+                if st.button("💾 Saqlash", type="primary", use_container_width=True):
+                    slug = make_slug(st.session_state.project_slug or st.session_state.project_name or "yangi-loyiha")
+                    name = st.session_state.project_name.strip() or slug
                     try:
-                        updated_raw = call_gemini_stream(
-                            api_key=api_key,
-                            model_name=model_name,
-                            system_prompt=EDITOR_SYSTEM_PROMPT,
-                            user_prompt=editor_prompt,
-                            temperature=0.3,
-                            retries=2,
-                            on_progress=lambda msg: progress_box.info(msg),
+                        saved = save_project_to_backend(
+                            backend_url=backend_url,
+                            admin_api_key=admin_api_key,
+                            slug=slug,
+                            name=name,
+                            telegram_chat_id=telegram_chat_id,
+                            html_code=st.session_state.generated_html,
                         )
-                        updated_html = extract_html(updated_raw)
-                        st.session_state.generated_html = updated_html
-                        st.session_state.html_versions.append(updated_html)
-                        st.session_state.edit_log.append(edit_request.strip())
-                        st.session_state.site_saved = False
-
-                        progress_box.info("2/2: O‘zgarish bazada yangilanmoqda...")
-                        try:
-                            saved = save_project_to_backend(
-                                backend_url=backend_url,
-                                admin_api_key=admin_api_key,
-                                slug=slug,
-                                name=name,
-                                telegram_chat_id=telegram_chat_id,
-                                html_code=updated_html,
-                            )
-                            saved_slug = saved.get("slug", slug)
-                            st.session_state.project_slug = saved_slug
-                            st.session_state.site_url = build_site_url(
-                                backend_url, saved_slug, saved.get("site_url", "")
-                            )
-                            st.session_state.lead_url = build_lead_url(
-                                backend_url, saved_slug, saved.get("lead_endpoint", "")
-                            )
-                            st.session_state.site_saved = True
-                            st.session_state.admin_loaded = False
-                            st.session_state.status_msg = (
-                                "success",
-                                f"O‘zgartirish qo‘llandi va yangilandi! Havola: {st.session_state.site_url}",
-                            )
-                        except Exception as save_exc:
-                            st.session_state.status_msg = (
-                                "warning",
-                                f"Kod yangilandi, lekin bazaga saqlanmadi: {save_exc}",
-                            )
-                        progress_box.empty()
+                        saved_slug = saved.get("slug", slug)
+                        st.session_state.project_slug = saved_slug
+                        st.session_state.site_url = build_site_url(
+                            backend_url, saved_slug, saved.get("site_url", "")
+                        )
+                        st.session_state.lead_url = build_lead_url(
+                            backend_url, saved_slug, saved.get("lead_endpoint", "")
+                        )
+                        st.session_state.site_saved = True
+                        st.session_state.admin_loaded = False
+                        st.session_state.status_msg = (
+                            "success",
+                            f"Saqlandi! Jonli havola: {st.session_state.site_url}",
+                        )
                         st.rerun()
-                    except Exception as exc:
-                        progress_box.empty()
-                        st.error(f"Tahrirlashda xatolik: {exc}")
+                    except Exception as save_exc:
+                        st.error(f"Saqlashda xatolik: {save_exc}")
+            with c_open:
+                if st.session_state.site_saved and st.session_state.site_url:
+                    st.link_button(
+                        "↗ Yangi tabda",
+                        st.session_state.site_url,
+                        use_container_width=True,
+                    )
+                else:
+                    st.button("↗ Avval saqlang", disabled=True, use_container_width=True)
 
-            if st.session_state.edit_log:
-                with st.expander(f"Kiritilgan o‘zgarishlar ({len(st.session_state.edit_log)})"):
-                    for i, msg in enumerate(st.session_state.edit_log, 1):
-                        st.write(f"{i}. {msg}")
-
-            file_label = f"{st.session_state.project_slug or 'sayt'}.html"
-            st.download_button(
-                label=f"HTML faylni yuklab olish ({file_label})",
-                data=st.session_state.generated_html,
-                file_name=file_label,
-                mime="text/html",
-                use_container_width=True,
+            tab_preview, tab_code, tab_settings = st.tabs(
+                ["Jonli sayt", "HTML kod (qo‘lda tahrir)", "Havola va loyiha"]
             )
 
-            with st.expander("HTML kodni ko‘rish"):
-                st.code(st.session_state.generated_html, language="html")
+            with tab_preview:
+                escaped = html.escape(st.session_state.generated_html, quote=True)
+                iframe_width = "390px" if preview_mode == "Mobile" else "100%"
+                preview_markup = f"""
+                <div style="display:flex; justify-content:center; background:rgba(2,6,23,0.65); padding:10px; border-radius:14px; border:1px solid rgba(148,163,184,0.18);">
+                  <iframe
+                    srcdoc="{escaped}"
+                    sandbox="allow-scripts allow-forms allow-popups"
+                    style="width:{iframe_width}; height:600px; border:none; border-radius:10px; background:#ffffff; box-shadow:0 12px 35px rgba(0,0,0,0.45);"
+                  ></iframe>
+                </div>
+                """
+                components.html(preview_markup, height=635, scrolling=False)
 
-    with col_right:
-        st.subheader("Jonli ko‘rinish (Preview)")
-        if st.session_state.generated_html:
-            if st.session_state.site_url:
-                link_col, btn_col = st.columns([2.2, 1.0])
-                with link_col:
-                    st.code(st.session_state.site_url, language=None)
-                with btn_col:
-                    if st.session_state.site_saved:
-                        st.link_button(
-                            "Yangi tabda ochish",
-                            st.session_state.site_url,
-                            use_container_width=True,
+            with tab_code:
+                edited_code = st.text_area(
+                    "HTML kodni to‘g‘ridan-to‘g‘ri o‘zgartirishingiz mumkin:",
+                    value=st.session_state.generated_html,
+                    height=490,
+                    key=f"manual_html_{len(st.session_state.html_versions)}",
+                )
+                cc1, cc2 = st.columns(2)
+                with cc1:
+                    if st.button("Qo‘lda tahrirni qo‘llash", type="primary", use_container_width=True):
+                        st.session_state.generated_html = edited_code
+                        st.session_state.html_versions.append(edited_code)
+                        st.session_state.site_saved = False
+                        st.session_state.status_msg = (
+                            "info",
+                            "Kod yangilandi. Onlayn havolani yangilash uchun yuqoridagi «Saqlash» tugmasini bosing.",
                         )
-                    else:
-                        st.button(
-                            "Avval bazaga saqlang",
-                            disabled=True,
-                            use_container_width=True,
-                        )
-                if not st.session_state.site_saved:
-                    st.caption(
-                        "Diqqat: joriy versiya hali bazaga saqlanmagan — havolani ochishdan oldin «Bazaga saqlash» tugmasini bosing."
+                        st.rerun()
+                with cc2:
+                    file_label = f"{st.session_state.project_slug or 'sayt'}.html"
+                    st.download_button(
+                        label=f"Yuklab olish ({file_label})",
+                        data=st.session_state.generated_html,
+                        file_name=file_label,
+                        mime="text/html",
+                        use_container_width=True,
                     )
 
-            escaped = html.escape(st.session_state.generated_html, quote=True)
-            iframe_width = "390px" if preview_mode == "Mobile (390px)" else "100%"
-            preview_markup = f"""
-            <div style="display:flex; justify-content:center; background:#f1f5f9; padding:12px; border-radius:12px;">
-              <iframe
-                srcdoc="{escaped}"
-                sandbox="allow-scripts allow-forms"
-                style="width:{iframe_width}; height:680px; border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; box-shadow:0 6px 18px rgba(15,23,42,0.08);"
-              ></iframe>
-            </div>
-            """
-            components.html(preview_markup, height=730, scrolling=False)
+            with tab_settings:
+                new_name = st.text_input("Loyiha nomi", value=st.session_state.project_name)
+                new_slug = st.text_input("Loyiha slug (havola oxiri)", value=st.session_state.project_slug)
+                if new_name != st.session_state.project_name:
+                    st.session_state.project_name = new_name
+                if new_slug != st.session_state.project_slug:
+                    st.session_state.project_slug = make_slug(new_slug)
+                    st.session_state.site_url = build_site_url(backend_url, st.session_state.project_slug)
+                    st.session_state.lead_url = build_lead_url(backend_url, st.session_state.project_slug)
+                    st.session_state.site_saved = False
+
+                if st.session_state.site_url:
+                    st.caption("Sayt havolasi:")
+                    st.code(st.session_state.site_url, language=None)
+                if st.session_state.lead_url:
+                    st.caption("Ariza API manzili:")
+                    st.code(st.session_state.lead_url, language=None)
+                st.caption(f"Versiyalar soni: {len(st.session_state.html_versions)}")
         else:
-            st.info(
-                "Bu yerda AI yaratgan sayt jonli ko‘rinadi.\n\n"
-                "1. Chap panelga Gemini API kaliti, **Admin API kaliti** va **Telegram chat_id** ingizni kiriting.\n"
-                "2. G‘oyangizni yozib **Tahlil qilish va maslahat olish** tugmasini bosing.\n"
-                "3. **Real saytni yaratish** tugmasini bosing — yoki oldingi saytlarni **Admin panel** dan oching."
+            st.markdown(
+                """
+                <div class="empty-preview-card">
+                    <div class="empty-preview-orb">✦</div>
+                    <h3>Saytingiz shu yerda jonlanadi</h3>
+                    <p>
+                        Chap tomonda AI Arxitektor bilan suhbatlashing — u tushunmagan joylarini so‘raydi,
+                        kuchliroq dizayn va funksiya variantlarini taklif qiladi. Siz tasdiqlashingiz bilan
+                        tayyor zamonaviy sayt shu oynada ochiladi.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
 
 # ---------------- PAGE 2: ADMIN PANEL ---------------- #
@@ -1000,7 +1299,6 @@ else:
     m3.metric("Yangi arizalar", new_count)
     m4.metric("Bog‘lanildi", contacted_count)
 
-    # ---- Saqlangan saytlar ---- #
     st.divider()
     st.subheader("Saqlangan saytlar")
     if not projects:
@@ -1018,13 +1316,9 @@ else:
                     st.markdown(f"**{name}** (`{slug}`)")
                     st.caption(f"Telegram ID: `{tg_id}` | Havola: `{full_site_url}`")
                 with c_open:
-                    st.link_button(
-                        "Saytni ochish",
-                        full_site_url,
-                        use_container_width=True,
-                    )
+                    st.link_button("Saytni ochish", full_site_url, use_container_width=True)
                 with c_edit:
-                    if st.button("Muharrirda ochish", key=f"edit_{slug}", use_container_width=True):
+                    if st.button("AI muharrirda ochish", key=f"edit_{slug}", use_container_width=True):
                         try:
                             detail = fetch_project_detail(backend_url, admin_api_key, slug)
                             saved_html = (detail.get("html_code") or "").strip()
@@ -1035,7 +1329,6 @@ else:
                             else:
                                 st.session_state.generated_html = saved_html
                                 st.session_state.html_versions = [saved_html]
-                                st.session_state.edit_log = []
                                 st.session_state.project_slug = detail.get("slug", slug)
                                 st.session_state.project_name = detail.get("name", slug)
                                 st.session_state.site_url = build_site_url(
@@ -1053,16 +1346,27 @@ else:
                                     st.session_state.pending_tg_chat_id = str(
                                         detail["telegram_chat_id"]
                                     )
-                                st.session_state.status_msg = (
-                                    "success",
-                                    f"«{st.session_state.project_name}» loyihasi tahrirlash uchun ochildi.",
-                                )
-                                st.session_state.pending_page = PAGE_BUILDER
+                                st.session_state.chat_messages = [
+                                    {
+                                        "role": "assistant",
+                                        "content": (
+                                            f"**{st.session_state.project_name}** sayti AI Studiyaga yuklandi! "
+                                            "Endi suhbat orqali dizaynini yanada kuchaytirish, yangi bo‘lim qo‘shish "
+                                            "yoki ranglarini o‘zgartirish mumkin. Nimadan boshlaymiz?"
+                                        ),
+                                        "options": [
+                                            "Dizaynni yanada premium qil",
+                                            "Yana qanday yaxshilash mumkin?",
+                                            "Yangi bo‘lim qo‘shaylik",
+                                        ],
+                                    }
+                                ]
+                                st.session_state.status_msg = None
+                                st.session_state.pending_page = PAGE_STUDIO
                                 st.rerun()
                         except Exception as exc:
                             st.error(f"Loyihani yuklashda xatolik: {exc}")
 
-    # ---- Tushgan arizalar ---- #
     st.divider()
     st.subheader("Tushgan arizalar (Leads)")
 
