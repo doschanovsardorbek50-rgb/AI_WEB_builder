@@ -1,0 +1,9 @@
+@'
+fastapi
+uvicorn
+httpx
+python-dotenv
+pydantic
+streamlit
+google-genai
+'@ | Set-Content -Path requirements.txt -Encoding ascii
