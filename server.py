@@ -1,11 +1,12 @@
 import os
 import re
+import secrets
 from pathlib import Path
 from typing import Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -18,6 +19,7 @@ if SUPABASE_URL.endswith("/rest/v1"):
 
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "").strip()
 
 app = FastAPI(title="AI Veb-Ilova Backend")
 
@@ -46,11 +48,24 @@ class LeadStatusUpdate(BaseModel):
     status: str = Field(..., min_length=1, max_length=40)
 
 
+def verify_admin_key(x_admin_key: Optional[str] = Header(default=None)):
+    if not ADMIN_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="ADMIN_API_KEY server sozlamalarida (.env / environment) kiritilmagan.",
+        )
+    if not x_admin_key or not secrets.compare_digest(x_admin_key.strip(), ADMIN_API_KEY):
+        raise HTTPException(
+            status_code=401,
+            detail="Admin kaliti noto'g'ri yoki yuborilmagan (X-Admin-Key).",
+        )
+
+
 def supabase_headers() -> dict:
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise HTTPException(
             status_code=500,
-            detail="SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY .env da sozlanmagan.",
+            detail="SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY sozlanmagan.",
         )
     if not SUPABASE_URL.startswith(("http://", "https://")):
         raise HTTPException(
@@ -100,10 +115,16 @@ async def view_site(project_slug: str):
                 detail="Bu loyiha uchun saqlangan HTML sayt topilmadi.",
             )
 
-    return HTMLResponse(content=projects[0]["html_code"])
+    html_code = re.sub(
+        r"https?://(?:localhost|127\.0\.0\.1):8000/api/leads/",
+        "/api/leads/",
+        projects[0]["html_code"],
+        flags=re.IGNORECASE,
+    )
+    return HTMLResponse(content=html_code)
 
 
-@app.get("/api/projects")
+@app.get("/api/projects", dependencies=[Depends(verify_admin_key)])
 async def list_projects():
     headers = supabase_headers()
 
@@ -142,7 +163,7 @@ async def list_projects():
     return {"ok": True, "count": len(projects), "projects": projects}
 
 
-@app.get("/api/projects/{project_slug}")
+@app.get("/api/projects/{project_slug}", dependencies=[Depends(verify_admin_key)])
 async def get_project(project_slug: str):
     headers = supabase_headers()
 
@@ -179,7 +200,7 @@ async def get_project(project_slug: str):
     }
 
 
-@app.post("/api/projects")
+@app.post("/api/projects", dependencies=[Depends(verify_admin_key)])
 async def save_project(payload: ProjectInput):
     slug = re.sub(r"[^a-z0-9-]+", "-", payload.slug.strip().lower()).strip("-")
     if len(slug) < 2:
@@ -225,7 +246,7 @@ async def save_project(payload: ProjectInput):
     }
 
 
-@app.get("/api/leads")
+@app.get("/api/leads", dependencies=[Depends(verify_admin_key)])
 async def list_leads(
     project_slug: Optional[str] = None,
     status: Optional[str] = None,
@@ -334,7 +355,7 @@ async def create_lead(project_slug: str, payload: LeadInput):
     }
 
 
-@app.patch("/api/leads/{lead_id}")
+@app.patch("/api/leads/{lead_id}", dependencies=[Depends(verify_admin_key)])
 async def update_lead_status(lead_id: str, payload: LeadStatusUpdate):
     new_status = payload.status.strip().lower()
     if not new_status:
@@ -364,3 +385,4 @@ async def update_lead_status(lead_id: str, payload: LeadStatusUpdate):
             raise HTTPException(status_code=404, detail="Bunday ariza topilmadi.")
 
     return {"ok": True, "lead": updated[0]}
+
