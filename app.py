@@ -970,7 +970,7 @@ if active_page == PAGE_STUDIO:
         with chat_box:
             for msg in st.session_state.chat_messages:
                 role = msg.get("role", "assistant")
-                avatar = "✦" if role == "assistant" else "👤"
+                avatar = "✨" if role == "assistant" else "👤"
                 with st.chat_message(role, avatar=avatar):
                     st.markdown(msg.get("content", ""))
 
