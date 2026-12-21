@@ -6,12 +6,20 @@ import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+except Exception:
+    pass
 
 st.set_page_config(
     page_title="AI Veb-Ilova Arxitektori",
@@ -23,6 +31,7 @@ st.set_page_config(
 
 PAGE_BUILDER = "Arxitektor va Quruvchi"
 PAGE_ADMIN = "Admin panel"
+BACKEND_TIMEOUT = 45.0
 
 STATUS_OPTIONS = ["yangi", "bog'lanildi", "yakunlandi", "bekor qilindi"]
 STATUS_LABELS = {
@@ -109,6 +118,33 @@ Vazifang:
 """
 
 # ---------------- HELPERS ---------------- #
+
+
+def get_secret(name: str, default: str = "") -> str:
+    val = os.getenv(name, "").strip()
+    if val:
+        return val
+    try:
+        if name in st.secrets:
+            return str(st.secrets[name]).strip()
+    except Exception:
+        pass
+    return default
+
+
+def admin_headers(admin_api_key: str) -> dict:
+    key = (admin_api_key or "").strip()
+    return {"X-Admin-Key": key} if key else {}
+
+
+def check_backend_response(resp: httpx.Response, action_label: str):
+    if resp.status_code == 401:
+        raise RuntimeError(
+            "Admin kaliti noto‘g‘ri yoki kiritilmagan (401). "
+            "Chap paneldagi «Admin API kaliti» maydonini tekshiring."
+        )
+    if resp.status_code != 200:
+        raise RuntimeError(f"{action_label} ({resp.status_code}): {resp.text}")
 
 
 def make_slug(text: str) -> str:
@@ -343,6 +379,7 @@ def call_gemini_stream(
 
 def save_project_to_backend(
     backend_url: str,
+    admin_api_key: str,
     slug: str,
     name: str,
     telegram_chat_id: str,
@@ -355,60 +392,71 @@ def save_project_to_backend(
         "telegram_chat_id": telegram_chat_id.strip() or None,
         "html_code": html_code,
     }
-    with httpx.Client(timeout=15.0) as client:
-        resp = client.post(url, json=payload)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Server xatosi ({resp.status_code}): {resp.text}")
+    with httpx.Client(timeout=BACKEND_TIMEOUT) as client:
+        resp = client.post(url, json=payload, headers=admin_headers(admin_api_key))
+    check_backend_response(resp, "Server xatosi")
     return resp.json()
 
 
-def fetch_projects(backend_url: str) -> list[dict]:
+def fetch_projects(backend_url: str, admin_api_key: str) -> list[dict]:
     url = f"{backend_url.strip().rstrip('/')}/api/projects"
-    with httpx.Client(timeout=15.0) as client:
-        resp = client.get(url)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Loyihalarni o‘qishda xato ({resp.status_code}): {resp.text}")
+    with httpx.Client(timeout=BACKEND_TIMEOUT) as client:
+        resp = client.get(url, headers=admin_headers(admin_api_key))
+    check_backend_response(resp, "Loyihalarni o‘qishda xato")
     data = resp.json()
     return data.get("projects", []) if isinstance(data, dict) else []
 
 
-def fetch_project_detail(backend_url: str, slug: str) -> dict:
+def fetch_project_detail(backend_url: str, admin_api_key: str, slug: str) -> dict:
     url = f"{backend_url.strip().rstrip('/')}/api/projects/{slug}"
-    with httpx.Client(timeout=15.0) as client:
-        resp = client.get(url)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Loyihani olishda xato ({resp.status_code}): {resp.text}")
+    with httpx.Client(timeout=BACKEND_TIMEOUT) as client:
+        resp = client.get(url, headers=admin_headers(admin_api_key))
+    check_backend_response(resp, "Loyihani olishda xato")
     return resp.json()
 
 
-def fetch_leads(backend_url: str) -> list[dict]:
+def fetch_leads(backend_url: str, admin_api_key: str) -> list[dict]:
     url = f"{backend_url.strip().rstrip('/')}/api/leads"
-    with httpx.Client(timeout=15.0) as client:
-        resp = client.get(url)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Arizalarni o‘qishda xato ({resp.status_code}): {resp.text}")
+    with httpx.Client(timeout=BACKEND_TIMEOUT) as client:
+        resp = client.get(url, headers=admin_headers(admin_api_key))
+    check_backend_response(resp, "Arizalarni o‘qishda xato")
     data = resp.json()
     return data.get("leads", []) if isinstance(data, dict) else []
 
 
-def patch_lead_status(backend_url: str, lead_id: str, new_status: str) -> dict:
+def patch_lead_status(
+    backend_url: str, admin_api_key: str, lead_id: str, new_status: str
+) -> dict:
     url = f"{backend_url.strip().rstrip('/')}/api/leads/{lead_id}"
-    with httpx.Client(timeout=15.0) as client:
-        resp = client.patch(url, json={"status": new_status})
-    if resp.status_code != 200:
-        raise RuntimeError(f"Holatni yangilashda xato ({resp.status_code}): {resp.text}")
+    with httpx.Client(timeout=BACKEND_TIMEOUT) as client:
+        resp = client.patch(
+            url,
+            json={"status": new_status},
+            headers=admin_headers(admin_api_key),
+        )
+    check_backend_response(resp, "Holatni yangilashda xato")
     return resp.json()
 
 
-def refresh_admin_data(backend_url: str):
+def refresh_admin_data(backend_url: str, admin_api_key: str):
+    if not admin_api_key.strip():
+        st.session_state.admin_projects = []
+        st.session_state.admin_leads = []
+        st.session_state.admin_error = (
+            "Chap paneldagi «Admin API kaliti» maydoniga kalitingizni kiriting "
+            "(server.py / .env dagi ADMIN_API_KEY bilan bir xil bo‘lishi kerak)."
+        )
+        st.session_state.admin_loaded = True
+        return
+
     try:
-        st.session_state.admin_projects = fetch_projects(backend_url)
-        st.session_state.admin_leads = fetch_leads(backend_url)
+        st.session_state.admin_projects = fetch_projects(backend_url, admin_api_key)
+        st.session_state.admin_leads = fetch_leads(backend_url, admin_api_key)
         st.session_state.admin_error = ""
     except httpx.ConnectError:
         st.session_state.admin_error = (
-            "Backend serverga ulanib bo‘lmadi. VS Code terminalida "
-            "`uvicorn server:app --reload --port 8000` ishlab turganini tekshiring."
+            "Backend serverga ulanib bo‘lmadi. Server URL to‘g‘riligini va "
+            "`uvicorn server:app --reload --port 8000` (yoki onlayn server) ishlab turganini tekshiring."
         )
     except Exception as exc:
         st.session_state.admin_error = f"Ma’lumotlarni yuklashda xatolik: {exc}"
@@ -434,9 +482,10 @@ def init_state():
         "status_msg": None,
         "active_page": PAGE_BUILDER,
         "pending_page": None,
-        "tg_chat_id": "",
+        "tg_chat_id": get_secret("TELEGRAM_CHAT_ID", ""),
         "pending_tg_chat_id": None,
         "admin_loaded": False,
+        "admin_config_sig": "",
         "admin_projects": [],
         "admin_leads": [],
         "admin_error": "",
@@ -477,10 +526,9 @@ if st.session_state.pending_tg_chat_id is not None:
 
 with st.sidebar:
     st.header("Sozlamalar")
-    env_key = os.getenv("GEMINI_API_KEY", "")
     api_key = st.text_input(
         "Gemini API kaliti",
-        value=env_key,
+        value=get_secret("GEMINI_API_KEY", ""),
         type="password",
         help="Google AI Studio’dan olingan kalit.",
     )
@@ -491,8 +539,14 @@ with st.sidebar:
     )
     backend_url = st.text_input(
         "Backend server URL",
-        value="http://localhost:8000",
-        help="server.py ishlayotgan manzil (masalan: http://localhost:8000).",
+        value=get_secret("BACKEND_URL", "http://localhost:8000"),
+        help="server.py ishlayotgan manzil (masalan: https://sizning-server.onrender.com).",
+    )
+    admin_api_key = st.text_input(
+        "Admin API kaliti",
+        value=get_secret("ADMIN_API_KEY", ""),
+        type="password",
+        help="server.py / .env dagi ADMIN_API_KEY bilan bir xil bo‘lishi kerak.",
     )
     telegram_chat_id = st.text_input(
         "Telegram chat_id",
@@ -511,7 +565,7 @@ with st.sidebar:
         st.rerun()
 
     st.caption(
-        "Eslatma: Formalar va Admin panel ishlashi uchun boshqa terminalda uvicorn server:app ishlab turishi kerak."
+        "Eslatma: Saytni saqlash va Admin panel ishlashi uchun Backend URL va Admin API kaliti to‘g‘ri kiritilgan bo‘lishi kerak."
     )
 
 # ---------------- HEADER & NAV ---------------- #
@@ -677,6 +731,7 @@ if active_page == PAGE_BUILDER:
                         try:
                             saved = save_project_to_backend(
                                 backend_url=backend_url,
+                                admin_api_key=admin_api_key,
                                 slug=slug,
                                 name=project_name,
                                 telegram_chat_id=telegram_chat_id,
@@ -712,7 +767,9 @@ if active_page == PAGE_BUILDER:
             st.divider()
             st.subheader("3. Jonli tahrirlash")
             if st.session_state.project_name:
-                st.markdown(f"**Joriy loyiha:** {st.session_state.project_name} (`{st.session_state.project_slug}`)")
+                st.markdown(
+                    f"**Joriy loyiha:** {st.session_state.project_name} (`{st.session_state.project_slug}`)"
+                )
             if st.session_state.site_url:
                 st.caption(f"Sayt havolasi (brauzer uchun): `{st.session_state.site_url}`")
             if st.session_state.lead_url:
@@ -749,6 +806,7 @@ if active_page == PAGE_BUILDER:
                 try:
                     saved = save_project_to_backend(
                         backend_url=backend_url,
+                        admin_api_key=admin_api_key,
                         slug=slug,
                         name=name,
                         telegram_chat_id=telegram_chat_id,
@@ -807,6 +865,7 @@ if active_page == PAGE_BUILDER:
                         try:
                             saved = save_project_to_backend(
                                 backend_url=backend_url,
+                                admin_api_key=admin_api_key,
                                 slug=slug,
                                 name=name,
                                 telegram_chat_id=telegram_chat_id,
@@ -894,7 +953,7 @@ if active_page == PAGE_BUILDER:
         else:
             st.info(
                 "Bu yerda AI yaratgan sayt jonli ko‘rinadi.\n\n"
-                "1. Chap panelga Gemini API kaliti va **Telegram chat_id** ingizni kiriting.\n"
+                "1. Chap panelga Gemini API kaliti, **Admin API kaliti** va **Telegram chat_id** ingizni kiriting.\n"
                 "2. G‘oyangizni yozib **Tahlil qilish va maslahat olish** tugmasini bosing.\n"
                 "3. **Real saytni yaratish** tugmasini bosing — yoki oldingi saytlarni **Admin panel** dan oching."
             )
@@ -902,9 +961,14 @@ if active_page == PAGE_BUILDER:
 # ---------------- PAGE 2: ADMIN PANEL ---------------- #
 
 else:
+    current_sig = f"{backend_url.strip().rstrip('/')}|{admin_api_key.strip()}"
+    if current_sig != st.session_state.admin_config_sig:
+        st.session_state.admin_config_sig = current_sig
+        st.session_state.admin_loaded = False
+
     if not st.session_state.admin_loaded:
         with st.spinner("Loyihalar va arizalar yuklanmoqda..."):
-            refresh_admin_data(backend_url)
+            refresh_admin_data(backend_url, admin_api_key)
 
     head_left, head_right = st.columns([3.0, 1.0])
     with head_left:
@@ -912,7 +976,7 @@ else:
     with head_right:
         if st.button("Ro‘yxatni yangilash", type="primary", use_container_width=True):
             with st.spinner("Yangilanmoqda..."):
-                refresh_admin_data(backend_url)
+                refresh_admin_data(backend_url, admin_api_key)
             st.rerun()
 
     if st.session_state.admin_notice:
@@ -962,7 +1026,7 @@ else:
                 with c_edit:
                     if st.button("Muharrirda ochish", key=f"edit_{slug}", use_container_width=True):
                         try:
-                            detail = fetch_project_detail(backend_url, slug)
+                            detail = fetch_project_detail(backend_url, admin_api_key, slug)
                             saved_html = (detail.get("html_code") or "").strip()
                             if not saved_html:
                                 st.warning(
@@ -1003,23 +1067,11 @@ else:
     st.subheader("Tushgan arizalar (Leads)")
 
     all_slugs = sorted(
-        {
-            str(x.get("slug", ""))
-            for x in projects
-            if x.get("slug")
-        }
-        | {
-            str(x.get("project_slug", ""))
-            for x in leads
-            if x.get("project_slug")
-        }
+        {str(x.get("slug", "")) for x in projects if x.get("slug")}
+        | {str(x.get("project_slug", "")) for x in leads if x.get("project_slug")}
     )
     extra_statuses = sorted(
-        {
-            str(x.get("status", "")).strip().lower()
-            for x in leads
-            if x.get("status")
-        }
+        {str(x.get("status", "")).strip().lower() for x in leads if x.get("status")}
         - set(STATUS_OPTIONS)
     )
     all_status_choices = STATUS_OPTIONS + extra_statuses
@@ -1102,7 +1154,7 @@ else:
                         use_container_width=True,
                     ):
                         try:
-                            patch_lead_status(backend_url, lead_id, new_status)
+                            patch_lead_status(backend_url, admin_api_key, lead_id, new_status)
                             lead["status"] = new_status
                             st.session_state.admin_notice = (
                                 f"«{customer_name}» arizasi holati «{format_status(new_status)}» ga yangilandi."
