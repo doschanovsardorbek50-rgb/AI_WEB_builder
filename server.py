@@ -15,8 +15,6 @@ from google.genai import errors as genai_errors
 from google.genai import types
 from pydantic import BaseModel, Field
 
-SERVER_VERSION = "malika-bobur-v2"
-
 load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
@@ -26,9 +24,6 @@ if SUPABASE_URL.endswith("/rest/v1"):
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "").strip()
-
-# Ishlaydigan Gemini modelini xotirada saqlab qolish (404 dan keyin qayta qidirmaslik uchun)
-_WORKING_GEMINI_MODEL: Optional[str] = None
 
 # ==========================================================
 # SOYABON AI — UMUMIY SOZLAMALAR (MALIKA & BOBUR)
@@ -1201,133 +1196,6 @@ SOYABON_WIDGETS_HTML = r"""
 </script>
 """
 
-app = FastAPI(title="AI Veb-Ilova Backend")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["*"],
-)
-
-
-# ==========================================================
-# MAVJUD SXEMALAR VA YORDAMCHI FUNKSIYALAR
-# ==========================================================
-class ProjectInput(BaseModel):
-    slug: str = Field(..., min_length=2, max_length=60)
-    name: str = Field(..., min_length=1, max_length=120)
-    telegram_chat_id: Optional[str] = Field(default=None, max_length=40)
-    html_code: Optional[str] = Field(default=None)
-
-
-class LeadInput(BaseModel):
-    customer_name: str = Field(..., min_length=1, max_length=120)
-    phone: str = Field(..., min_length=7, max_length=30)
-    note: Optional[str] = Field(default="", max_length=1000)
-
-
-class LeadStatusUpdate(BaseModel):
-    status: str = Field(..., min_length=1, max_length=40)
-
-
-def verify_admin_key(x_admin_key: Optional[str] = Header(default=None)):
-    if not ADMIN_API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="ADMIN_API_KEY server sozlamalarida (.env / environment) kiritilmagan.",
-        )
-    if not x_admin_key or not secrets.compare_digest(x_admin_key.strip(), ADMIN_API_KEY):
-        raise HTTPException(
-            status_code=401,
-            detail="Admin kaliti noto'g'ri yoki yuborilmagan (X-Admin-Key).",
-        )
-
-
-def supabase_headers() -> dict:
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY sozlanmagan.",
-        )
-    if not SUPABASE_URL.startswith(("http://", "https://")):
-        raise HTTPException(
-            status_code=500,
-            detail="SUPABASE_URL 'https://' bilan boshlanishi kerak.",
-        )
-
-    headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Content-Type": "application/json",
-        "Prefer": "return=representation",
-    }
-    if not SUPABASE_SERVICE_ROLE_KEY.startswith("sb_secret_"):
-        headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
-    return headers
-
-
-def get_gemini_client() -> genai.Client:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="Serverda GEMINI_API_KEY sozlanmagan. Render Environment bo'limiga qo'shing.",
-        )
-    return genai.Client(api_key=api_key)
-
-
-# ==========================================================
-# GEMINI MODELINI AVTOMATIK TOPISH VA CHAQIRISH
-# ==========================================================
-def _model_priority(name: str) -> tuple:
-    low = name.lower()
-    ver = re.search(r"gemini-(\d+)(?:\.(\d+))?", low)
-    major = int(ver.group(1)) if ver else 0
-    minor = int(ver.group(2)) if (ver and ver.group(2)) else 0
-    is_flash = 0 if "flash" in low else (1 if "pro" in low else 2)
-    is_not_lite = 0 if "lite" not in low else 1
-    is_stable = 0 if ("preview" not in low and "exp" not in low) else 1
-    return (is_flash, is_not_lite, is_stable, -major, -minor, name)
-
-
-def _list_available_gemini_models(client: genai.Client) -> tuple[list[str], Optional[str]]:
-    try:
-        candidates = []
-        for m in client.models.list():
-            raw_name = getattr(m, "name", "") or ""
-            name = raw_name.removeprefix("models/").strip()
-            low = name.lower()
-            if "gemini" not in low:
-                continue
-            if any(
-                bad in low
-                for bad in (
-                    "embedding",
-                    "imagen",
-                    "veo",
-                    "lyria",
-                    "tts",
-                    "audio",
-                    "live",
-                    "aqa",
-                    "robotics",
-                    "computer",
-                    "image",
-                    "bison",
-                    "gecko",
-                )
-            ):
-                continue
-            actions = getattr(m, "supported_actions", None)
-            if actions and "generateContent" not in actions:
-                continue
-            candidates.append(name)
-        candidates.sort(key=_model_priority)
-        return candidates[:6], None
-    except Exception as exc:
-        return [], str(exc)
-
-
 async def generate_content_with_fallback(
     client: genai.Client,
     contents: list,
@@ -1335,39 +1203,26 @@ async def generate_content_with_fallback(
     response_schema,
     temperature: float = 0.1,
 ) -> str:
-    global _WORKING_GEMINI_MODEL
+    """
+    Model topilmadi (404) xatosini oldini olish uchun fallback tizimi.
+    Primary model: GEMINI_MODEL yoki gemini-1.5-flash
+    Fallback: gemini-1.5-flash -> gemini-2.5-flash
+    """
+    primary_model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash").strip() or "gemini-1.5-flash"
+    models_to_try = [primary_model, "gemini-1.5-flash", "gemini-2.5-flash"]
+    
+    unique_models = []
+    for m in models_to_try:
+        if m not in unique_models:
+            unique_models.append(m)
 
-    queue: list[str] = []
-    if _WORKING_GEMINI_MODEL:
-        queue.append(_WORKING_GEMINI_MODEL)
-
-    env_model = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/")
-    if env_model and env_model not in queue:
-        queue.append(env_model)
-
-    discovered_already = False
-    list_err: Optional[str] = None
-    if not queue:
-        discovered_already = True
-        found, list_err = await asyncio.to_thread(_list_available_gemini_models, client)
-        queue.extend(found)
-
-    tried: list[str] = []
-    last_exc: Optional[Exception] = None
-    idx = 0
-
-    while idx < len(queue) and len(tried) < 6:
-        model_name = queue[idx]
-        idx += 1
-        if model_name in tried:
-            continue
-        tried.append(model_name)
-
+    last_exc = None
+    for m in unique_models:
         for attempt in range(2):
             try:
                 response = await asyncio.to_thread(
                     client.models.generate_content,
-                    model=model_name,
+                    model=m,
                     contents=contents,
                     config=types.GenerateContentConfig(
                         system_instruction=system_instruction,
@@ -1377,261 +1232,24 @@ async def generate_content_with_fallback(
                     ),
                 )
                 if response and response.text:
-                    _WORKING_GEMINI_MODEL = model_name
                     return response.text
-                last_exc = RuntimeError("Model bo'sh javob qaytardi.")
-                break
-
             except genai_errors.APIError as exc:
                 last_exc = exc
                 code = getattr(exc, "code", None)
-                msg_low = str(exc).lower()
-
-                if code in (401, 403):
-                    raise HTTPException(
-                        status_code=502,
-                        detail=f"GEMINI_API_KEY noto'g'ri yoki ruxsati cheklangan ({code}): {str(exc)[:200]}",
-                    )
-
-                if code in (429, 503) and attempt == 0:
-                    await asyncio.sleep(1.5)
+                if code in (503, 429) and attempt == 0:
+                    await asyncio.sleep(1.0)
                     continue
-
-                is_model_missing = (
-                    code == 404
-                    or "not found" in msg_low
-                    or "no longer available" in msg_low
-                    or "deprecated" in msg_low
-                    or "not supported" in msg_low
-                )
-                if is_model_missing:
-                    if _WORKING_GEMINI_MODEL == model_name:
-                        _WORKING_GEMINI_MODEL = None
-                    if not discovered_already:
-                        discovered_already = True
-                        found, list_err = await asyncio.to_thread(_list_available_gemini_models, client)
-                        for cand in found:
-                            if cand not in tried and cand not in queue:
-                                queue.append(cand)
+                if code == 404:
+                    # Ushbu model topilmadi, keyingi modelga o'tish
                     break
-
-                if code in (429, 503):
-                    break
-
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Gemini API xatosi ({model_name}, kod {code}): {str(exc)[:220]}",
-                )
-
-            except HTTPException:
-                raise
             except Exception as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Rasmni tahlil qilishda kutilmagan xato ({model_name}): {str(exc)[:220]}",
-                )
+                last_exc = exc
+                break
 
-    extra = f" | Modellar ro'yxati xatosi: {list_err[:150]}" if list_err else ""
-    raise HTTPException(
-        status_code=502,
-        detail=(
-            f"Ishlaydigan Gemini modeli topilmadi. Tekshirilgan modellar: {', '.join(tried) or 'yoq'}."
-            f" Oxirgi xato: {str(last_exc)[:220]}{extra}"
-        ),
-    )
-
-
-# ==========================================================
-# MALIKA (AI-MASLAHATCHI) SXEMALARI VA FUNKSIYALARI
-# ==========================================================
-class TexpasportData(BaseModel):
-    hujjat_haqiqiymi: bool = Field(description="Rasm haqiqiy O'zbekiston texpasportimi?")
-    qoshimcha_taraf_kerak: bool = Field(
-        default=False,
-        description="Hudud yoki egasi ma'lumoti uchun ikkinchi taraf rasmi kerakmi?",
-    )
-    davlat_raqami: Optional[str] = Field(default=None)
-    marka_model: Optional[str] = Field(default=None)
-    ishlab_chiqarilgan_yil: Optional[int] = Field(default=None)
-    transport_turi: Literal["yengil", "yuk", "avtobus", "mototsikl", "boshqa"] = Field(
-        default="yengil"
-    )
-    rangi: Optional[str] = Field(default=None)
-    kuzov_vin: Optional[str] = Field(default=None)
-    dvigatel_raqami: Optional[str] = Field(default=None)
-    texpasport_seriya_raqam: Optional[str] = Field(default=None)
-    egasi_fish: Optional[str] = Field(default=None)
-    manzil_hudud: Optional[str] = Field(default=None)
-    malika_xabari: str = Field(description="Mijozga o'zbek tilida qisqa va samimiy xabar")
-
-
-class PartnerOffer(BaseModel):
-    kompaniya: str
-    reyting: float
-    narx_som: int
-    qoplama_summasi_som: int
-    afzallik: str
-    tolov_tezligi: str
-
-
-class OsagoQuoteResult(BaseModel):
-    hudud_nomi: str
-    hudud_kodi: Optional[str]
-    hudud_tasdiqlash_kerak: bool
-    muddat_oy: int
-    haydovchilar_cheklanmagan: bool
-    taxminiy_narx_som: int
-    narx_eslatma: str
-    takliflar: list[PartnerOffer]
-
-
-class OsagoQuoteResponse(BaseModel):
-    success: bool
-    texpasport: TexpasportData
-    osago: Optional[OsagoQuoteResult] = None
-
-
-def detect_region(
-    davlat_raqami: Optional[str],
-    manzil_hudud: Optional[str],
-    hudud_qolda: Optional[str],
-) -> tuple[str, Optional[str], bool]:
-    if hudud_qolda:
-        q = hudud_qolda.strip().lower()
-        if "toshkent" in q:
-            return hudud_qolda.strip(), "01" if "shahar" in q or "shahri" in q else "10", False
-        return hudud_qolda.strip(), None, False
-
-    if davlat_raqami:
-        cleaned = re.sub(r"[^0-9A-Za-z]", "", davlat_raqami.upper())
-        prefix = cleaned[:2]
-        if prefix in REGION_BY_PLATE_PREFIX:
-            return REGION_BY_PLATE_PREFIX[prefix], prefix, False
-
-    if manzil_hudud:
-        text = re.sub(r"[‘’`ʻʼ]", "'", manzil_hudud.lower())
-        if "toshkent" in text or "ташкент" in text:
-            if "vil" in text or "обл" in text:
-                return "Toshkent viloyati", "10", False
-            return "Toshkent shahri", "01", False
-        for code, region_name in REGION_BY_PLATE_PREFIX.items():
-            short_name = region_name.split()[0].lower()
-            if short_name in text:
-                return region_name, code, False
-
-    return "Aniqlanmadi (viloyatlar bazasida)", None, True
-
-
-def calculate_osago_2026(
-    texpasport: TexpasportData,
-    muddat_oy: int,
-    cheklanmagan_haydovchilar: bool,
-    hudud_qolda: Optional[str],
-) -> OsagoQuoteResult:
-    hudud_nomi, hudud_kodi, hudud_tasdiqlash_kerak = detect_region(
-        texpasport.davlat_raqami,
-        texpasport.manzil_hudud,
-        hudud_qolda,
-    )
-
-    is_tashkent = hudud_kodi in ("01", "10") or "toshkent" in hudud_nomi.lower()
-    base_price = TASHKENT_OSAGO_2026 if is_tashkent else REGIONS_OSAGO_2026
-
-    multiplier = VEHICLE_MULTIPLIERS.get(texpasport.transport_turi, 1.0)
-    if muddat_oy == 6:
-        multiplier *= 0.7
-    if cheklanmagan_haydovchilar:
-        multiplier *= 3.0
-
-    final_price = round((base_price * multiplier) / 1000) * 1000
-
-    takliflar = [
-        PartnerOffer(
-            kompaniya="O'zbekinvest",
-            reyting=4.9,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Davlat ulushi yuqori va 24/7 assistans",
-            tolov_tezligi="O'rtacha 3–5 ish kuni",
-        ),
-        PartnerOffer(
-            kompaniya="Kapital Sug'urta",
-            reyting=4.8,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Bobur AI bilan tezkor ariza yuborish",
-            tolov_tezligi="O'rtacha 4–6 ish kuni",
-        ),
-        PartnerOffer(
-            kompaniya="Gross Insurance",
-            reyting=4.7,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Sayohat va Mini-KASKO ga 10% bonus (demo)",
-            tolov_tezligi="O'rtacha 5–7 ish kuni",
-        ),
-    ]
-
-    note = (
-        "Yengil avtomobil, 12 oy va cheklangan haydovchilar uchun 2026-yilgi bazaviy tarif."
-        if texpasport.transport_turi == "yengil" and muddat_oy == 12 and not cheklanmagan_haydovchilar
-        else "Demo hisob-kitob: yakuniy narx hamkor sug'urta kompaniyasi API si orqali tasdiqlanadi."
-    )
-
-    return OsagoQuoteResult(
-        hudud_nomi=hudud_nomi,
-        hudud_kodi=hudud_kodi,
-        hudud_tasdiqlash_kerak=hudud_tasdiqlash_kerak,
-        muddat_oy=muddat_oy,
-        haydovchilar_cheklanmagan=cheklanmagan_haydovchilar,
-        taxminiy_narx_som=final_price,
-        narx_eslatma=note,
-        takliflar=takliflar,
-    )
-
-
-# ==========================================================
-# BOBUR (AI-BAHOLOVCHI) SXEMALARI
-# ==========================================================
-class DamagedPart(BaseModel):
-    qism_nomi: str = Field(description="Shikastlangan qism nomi, masalan: Old bamper")
-    shikast_turi: str = Field(description="Shikast turi, masalan: Qirilgan, bukilgan, singan")
-    tavsiya_ish: Literal["polirovka", "tamirlash_va_kraska", "almashtirish", "tekshirish"] = Field(
-        default="tamirlash_va_kraska"
-    )
-    taxminiy_narx_min_som: int = Field(description="Minimal taxminiy narx (so'mda, butun son)")
-    taxminiy_narx_max_som: int = Field(description="Maksimal taxminiy narx (so'mda, butun son)")
-
-
-class DamageEstimateData(BaseModel):
-    avtomobil_rasmimi: bool = Field(
-        description="Rasm haqiqatan ham avtomobil yoki uning shikastlangan qismimi?"
-    )
-    aniqlangan_avto: Optional[str] = Field(
-        default=None, description="Rasmdan ko'ringan mashina markasi/modeli (aniq bo'lmasa null)"
-    )
-    umumiy_shikast_darajasi: Literal["yengil", "orta", "ogir", "yoq"] = Field(default="yoq")
-    yurgizish_xavfsizmi: Optional[bool] = Field(
-        default=None, description="Mashinani harakatlantirish xavfsiz ko'rinadimi?"
-    )
-    rasm_tekshiruvi: str = Field(
-        description="Rasm sifati va vizual tekshiruv haqida qisqa izoh"
-    )
-    shikastlangan_qismlar: list[DamagedPart] = Field(default_factory=list)
-    tayyor_ariza_matni: str = Field(
-        description="Sug'urta kompaniyasiga yuborish uchun o'zbek tilidagi tayyor ariza matni"
-    )
-    bobur_xabari: str = Field(
-        description="Mijozga o'zbek tilida samimiy va aniq 1-2 jumlalik xulosa"
-    )
-
-
-class BoburEstimateResponse(BaseModel):
-    success: bool
-    tahlil: DamageEstimateData
-    jami_min_som: int = 0
-    jami_max_som: int = 0
-    smeta_eslatma: str = ""
+    detail_msg = f"AI model xizmati bilan ulanib bo'lmadi (Oxirgi xato: {str(last_exc)})."
+    if last_exc and getattr(last_exc, "code", None) == 404:
+        detail_msg = "Google AI Studio API kalitingiz uchun mos Gemini modeli topilmadi. GEMINI_MODEL sozlamasini tekshiring."
+    raise HTTPException(status_code=502, detail=detail_msg)
 
 
 # ==========================================================
@@ -1639,11 +1257,7 @@ class BoburEstimateResponse(BaseModel):
 # ==========================================================
 @app.get("/health")
 def health_check():
-    return {
-        "status": "ok",
-        "version": SERVER_VERSION,
-        "active_model": _WORKING_GEMINI_MODEL or os.getenv("GEMINI_MODEL", "auto"),
-    }
+    return {"status": "ok"}
 
 
 @app.post("/api/malika/osago-quote", response_model=OsagoQuoteResponse, tags=["Malika AI-Maslahatchi"])
@@ -1660,4 +1274,450 @@ async def malika_osago_quote(
     if mime_type == "image/jpg":
         mime_type = "image/jpeg"
     if mime_type not in ALLOWED_MIME_TYPES:
-        raise HTTPException
+        raise HTTPException(
+            status_code=400,
+            detail="Faqat JPG, PNG yoki WEBP formatidagi texpasport rasmini yuklang.",
+        )
+
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Yuklangan fayl bo'sh.")
+    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm yuklang.",
+        )
+
+    client = get_gemini_client()
+    prompt = (
+        "Ushbu texpasport rasmini diqqat bilan o'qi va barcha ko'ringan ma'lumotlarni "
+        "JSON sxema bo'yicha chiqarib ber."
+    )
+    contents = [
+        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+        prompt,
+    ]
+
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=contents,
+        system_instruction=MALIKA_SYSTEM_INSTRUCTION,
+        response_schema=TexpasportData,
+        temperature=0.1,
+    )
+    texpasport = TexpasportData.model_validate_json(response_text)
+
+    if not texpasport.hujjat_haqiqiymi:
+        return OsagoQuoteResponse(success=False, texpasport=texpasport, osago=None)
+
+    osago = calculate_osago_2026(
+        texpasport=texpasport,
+        muddat_oy=muddat_oy,
+        cheklanmagan_haydovchilar=cheklanmagan_haydovchilar,
+        hudud_qolda=hudud_qolda,
+    )
+
+    if osago.hudud_tasdiqlash_kerak:
+        texpasport.malika_xabari += (
+            " Hudud raqami aniq ko'rinmadi — iltimos, Toshkent yoki viloyatni qo'lda tanlang."
+        )
+
+    return OsagoQuoteResponse(success=True, texpasport=texpasport, osago=osago)
+
+
+@app.post("/api/bobur/damage-estimate", response_model=BoburEstimateResponse, tags=["Bobur AI-Baholovchi"])
+async def bobur_damage_estimate(
+    file: UploadFile = File(..., description="Shikastlangan mashina rasmi (JPG, PNG yoki WEBP)"),
+    avto_model: Optional[str] = Form(None, description="Ixtiyoriy: mashina rusumi va yili"),
+    hodisa_izohi: Optional[str] = Form(None, description="Ixtiyoriy: hodisa haqida qisqa izoh"),
+):
+    mime_type = (file.content_type or "").lower()
+    if mime_type == "image/jpg":
+        mime_type = "image/jpeg"
+    if mime_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Faqat JPG, PNG yoki WEBP formatidagi rasmni yuklang.",
+        )
+
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Yuklangan fayl bo'sh.")
+    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm yuklang.",
+        )
+
+    client = get_gemini_client()
+    extra_lines = []
+    if avto_model and avto_model.strip():
+        extra_lines.append(f"Mijoz kiritgan mashina: {avto_model.strip()}")
+    if hodisa_izohi and hodisa_izohi.strip():
+        extra_lines.append(f"Hodisa haqida izoh: {hodisa_izohi.strip()}")
+
+    prompt = (
+        "Ushbu avtomobil rasmidagi ko'rinadigan shikastlarni tahlil qil, har bir zarar ko'rgan "
+        "qism uchun tavsiya etiladigan ish va so'mdagi taxminiy ta'mirlash oralig'ini chiqar, "
+        "hamda sug'urta kompaniyasiga tayyor ariza matnini tuz."
+    )
+    if extra_lines:
+        prompt += "\n" + "\n".join(extra_lines)
+
+    contents = [
+        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+        prompt,
+    ]
+
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=contents,
+        system_instruction=BOBUR_SYSTEM_INSTRUCTION,
+        response_schema=DamageEstimateData,
+        temperature=0.2,
+    )
+    tahlil = DamageEstimateData.model_validate_json(response_text)
+
+    if not tahlil.avtomobil_rasmimi:
+        return BoburEstimateResponse(
+            success=False,
+            tahlil=tahlil,
+            jami_min_som=0,
+            jami_max_som=0,
+            smeta_eslatma="",
+        )
+
+    jami_min = 0
+    jami_max = 0
+    for part in tahlil.shikastlangan_qismlar:
+        p_min = max(0, int(part.taxminiy_narx_min_som))
+        p_max = max(p_min, int(part.taxminiy_narx_max_som))
+        part.taxminiy_narx_min_som = p_min
+        part.taxminiy_narx_max_som = p_max
+        jami_min += p_min
+        jami_max += p_max
+
+    eslatma = (
+        "Bu AI tomonidan rasm asosida tuzilgan dastlabki (demo) smeta. "
+        "Yakuniy ta'mirlash narxi va sug'urta to'lovi usta hamda ekspert ko'rigidan keyin tasdiqlanadi."
+    )
+
+    return BoburEstimateResponse(
+        success=True,
+        tahlil=tahlil,
+        jami_min_som=jami_min,
+        jami_max_som=jami_max,
+        smeta_eslatma=eslatma,
+    )
+
+
+@app.get("/sites/{project_slug}", response_class=HTMLResponse)
+async def view_site(project_slug: str):
+    headers = supabase_headers()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/projects",
+            headers=headers,
+            params={
+                "slug": f"eq.{project_slug}",
+                "select": "slug,name,html_code",
+                "limit": "1",
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Saytni o'qishda xato: {resp.text}",
+            )
+
+        projects = resp.json()
+        if not projects or not projects[0].get("html_code"):
+            raise HTTPException(
+                status_code=404,
+                detail="Bu loyiha uchun saqlangan HTML sayt topilmadi.",
+            )
+
+    html_code = re.sub(
+        r"https?://(?:localhost|127\.0\.0\.1):8000/api/leads/",
+        "/api/leads/",
+        projects[0]["html_code"],
+        flags=re.IGNORECASE,
+    )
+
+    if project_slug.strip().lower() == "soyabon-ai":
+        if "</body>" in html_code.lower():
+            html_code = re.sub(
+                r"</body>",
+                lambda _: SOYABON_WIDGETS_HTML + "\n</body>",
+                html_code,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            html_code += "\n" + SOYABON_WIDGETS_HTML
+
+    return HTMLResponse(content=html_code)
+
+
+@app.get("/api/projects", dependencies=[Depends(verify_admin_key)])
+async def list_projects():
+    headers = supabase_headers()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/projects",
+            headers=headers,
+            params={
+                "select": "slug,name,telegram_chat_id",
+                "limit": "200",
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Loyihalar ro'yxatini o'qishda xato: {resp.text}",
+            )
+
+        rows = resp.json()
+        if not isinstance(rows, list):
+            rows = []
+
+    projects = []
+    for row in rows:
+        slug = row.get("slug", "")
+        projects.append(
+            {
+                "slug": slug,
+                "name": row.get("name", slug),
+                "telegram_chat_id": row.get("telegram_chat_id") or "",
+                "site_url": f"/sites/{slug}",
+                "lead_endpoint": f"/api/leads/{slug}",
+            }
+        )
+    projects.sort(key=lambda item: item["name"].lower())
+    return {"ok": True, "count": len(projects), "projects": projects}
+
+
+@app.get("/api/projects/{project_slug}", dependencies=[Depends(verify_admin_key)])
+async def get_project(project_slug: str):
+    headers = supabase_headers()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/projects",
+            headers=headers,
+            params={
+                "slug": f"eq.{project_slug}",
+                "select": "slug,name,telegram_chat_id,html_code",
+                "limit": "1",
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Loyihani o'qishda xato: {resp.text}",
+            )
+
+        rows = resp.json()
+        if not rows:
+            raise HTTPException(status_code=404, detail="Bunday loyiha topilmadi.")
+        project = rows[0]
+
+    slug = project.get("slug", project_slug)
+    return {
+        "ok": True,
+        "slug": slug,
+        "name": project.get("name", slug),
+        "telegram_chat_id": project.get("telegram_chat_id") or "",
+        "html_code": project.get("html_code") or "",
+        "site_url": f"/sites/{slug}",
+        "lead_endpoint": f"/api/leads/{slug}",
+    }
+
+
+@app.post("/api/projects", dependencies=[Depends(verify_admin_key)])
+async def save_project(payload: ProjectInput):
+    slug = re.sub(r"[^a-z0-9-]+", "-", payload.slug.strip().lower()).strip("-")
+    if len(slug) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Loyiha slug kamida 2 ta lotin harfi yoki raqamdan iborat bo'lsin.",
+        )
+
+    headers = supabase_headers()
+    headers["Prefer"] = "resolution=merge-duplicates,return=representation"
+
+    body = {
+        "slug": slug,
+        "name": payload.name.strip(),
+    }
+    if payload.telegram_chat_id and payload.telegram_chat_id.strip():
+        body["telegram_chat_id"] = payload.telegram_chat_id.strip()
+    if payload.html_code:
+        body["html_code"] = payload.html_code
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            f"{SUPABASE_URL}/rest/v1/projects",
+            headers=headers,
+            params={"on_conflict": "slug"},
+            json=body,
+        )
+        if resp.status_code not in (200, 201):
+            raise HTTPException(
+                status_code=502,
+                detail=f"Loyihani saqlashda xato: {resp.text}",
+            )
+
+        saved = resp.json()
+        project = saved[0] if isinstance(saved, list) and saved else body
+
+    return {
+        "ok": True,
+        "slug": project.get("slug", slug),
+        "name": project.get("name", body["name"]),
+        "site_url": f"/sites/{project.get('slug', slug)}",
+        "lead_endpoint": f"/api/leads/{project.get('slug', slug)}",
+    }
+
+
+@app.get("/api/leads", dependencies=[Depends(verify_admin_key)])
+async def list_leads(
+    project_slug: Optional[str] = None,
+    status: Optional[str] = None,
+):
+    headers = supabase_headers()
+    params = {"select": "*", "limit": "200"}
+    if project_slug and project_slug.strip():
+        params["project_slug"] = f"eq.{project_slug.strip()}"
+    if status and status.strip():
+        params["status"] = f"eq.{status.strip()}"
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/leads",
+            headers=headers,
+            params=params,
+        )
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Arizalarni o'qishda xato: {resp.text}",
+            )
+
+        leads = resp.json()
+        if not isinstance(leads, list):
+            leads = []
+
+    leads.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    return {"ok": True, "count": len(leads), "leads": leads}
+
+
+@app.post("/api/leads/{project_slug}")
+async def create_lead(project_slug: str, payload: LeadInput):
+    headers = supabase_headers()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        proj_resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/projects",
+            headers=headers,
+            params={
+                "slug": f"eq.{project_slug}",
+                "select": "slug,name,telegram_chat_id",
+                "limit": "1",
+            },
+        )
+        if proj_resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase project o'qishda xato: {proj_resp.text}",
+            )
+
+        projects = proj_resp.json()
+        if not projects:
+            raise HTTPException(status_code=404, detail="Bunday loyiha topilmadi.")
+        project = projects[0]
+
+        lead_body = {
+            "project_slug": project_slug,
+            "customer_name": payload.customer_name.strip(),
+            "phone": payload.phone.strip(),
+            "note": (payload.note or "").strip(),
+            "status": "yangi",
+        }
+        lead_resp = await client.post(
+            f"{SUPABASE_URL}/rest/v1/leads",
+            headers=headers,
+            json=lead_body,
+        )
+        if lead_resp.status_code not in (200, 201):
+            raise HTTPException(
+                status_code=502,
+                detail=f"Ariza saqlashda xato: {lead_resp.text}",
+            )
+
+        saved = lead_resp.json()
+        lead_id = saved[0]["id"] if isinstance(saved, list) and saved else None
+
+        telegram_sent = False
+        telegram_error = None
+        chat_id = project.get("telegram_chat_id")
+
+        if TELEGRAM_BOT_TOKEN and chat_id:
+            text = (
+                f"Yangi ariza — {project.get('name', project_slug)}\n"
+                f"Ism: {lead_body['customer_name']}\n"
+                f"Telefon: {lead_body['phone']}\n"
+                f"Izoh: {lead_body['note'] or '-'}"
+            )
+            try:
+                tg_resp = await client.post(
+                    f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+                    json={"chat_id": str(chat_id), "text": text},
+                )
+                if tg_resp.status_code == 200:
+                    telegram_sent = True
+                else:
+                    telegram_error = tg_resp.text
+            except Exception as exc:
+                telegram_error = str(exc)
+
+    return {
+        "ok": True,
+        "lead_id": lead_id,
+        "telegram_sent": telegram_sent,
+        "telegram_error": telegram_error,
+    }
+
+
+@app.patch("/api/leads/{lead_id}", dependencies=[Depends(verify_admin_key)])
+async def update_lead_status(lead_id: str, payload: LeadStatusUpdate):
+    new_status = payload.status.strip().lower()
+    if not new_status:
+        raise HTTPException(status_code=400, detail="Holat bo'sh bo'lmasligi kerak.")
+
+    headers = supabase_headers()
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.patch(
+            f"{SUPABASE_URL}/rest/v1/leads",
+            headers=headers,
+            params={"id": f"eq.{lead_id}"},
+            json={"status": new_status},
+        )
+        if resp.status_code == 400:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Holatni yangilashda xato: {resp.text}",
+            )
+        if resp.status_code not in (200, 204):
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase yangilashda xato: {resp.text}",
+            )
+
+        updated = resp.json() if resp.status_code == 200 and resp.text else []
+        if not updated:
+            raise HTTPException(status_code=404, detail="Bunday ariza topilmadi.")
+
+    return {"ok": True, "lead": updated[0]}
