@@ -73,6 +73,25 @@ INSURANCE_LABELS = {
     "tibbiy": "Tibbiy sug'urta (DMS)",
 }
 
+MALIKA_VALID_TABS = {
+    "osago",
+    "kasko",
+    "mol_mulk",
+    "sayohat",
+    "baxtsiz_hodisa",
+    "hayot",
+    "tibbiy",
+}
+
+BOBUR_VALID_TABS = {
+    "avto",
+    "mol_mulk",
+    "sayohat",
+    "baxtsiz_hodisa",
+    "hayot",
+    "tibbiy",
+}
+
 MALIKA_SYSTEM_INSTRUCTION = """
 Sen "SoyabonAI" InsurTech platformasidagi Malika — samimiy, aqlli va aniq AI-Maslahatchisan.
 Vazifang: foydalanuvchi yuklagan O'zbekiston avtomobil texpasporti (eski laminatsiya yoki yangi plastik karta) rasmidan ma'lumotlarni xatosiz o'qib, faqat berilgan JSON sxemada qaytarish.
@@ -130,7 +149,50 @@ Umumiy qoidalar:
 10. `umumiy_holat` ni faqat quyidagilardan biriga ajrat: "yengil", "orta", "ogir", "hujjat_asosida", "noaniq".
 """
 
-# SoyabonAI sahifasiga avtomatik ulanadigan Malika (7 sug'urta) va Bobur (6 sug'urta) oynalari
+MALIKA_CHAT_SYSTEM_INSTRUCTION = """
+Sen "SoyabonAI" InsurTech platformasidagi Malika — O'zbekistondagi barcha asosiy sug'urta turlari bo'yicha samimiy, aqlli va amaliy AI-Maslahatchisan.
+
+Sohang:
+- 7 ta sug'urta turi: OSAGO, KASKO / Mini-KASKO, Mol-mulk sug'urtasi, Sayohat sug'urtasi, Baxtsiz hodisalardan sug'urta, Hayot sug'urtasi, Tibbiy sug'urta (DMS).
+- OSAGO 2026 bazaviy ma'lumotlari (yengil avto, 12 oy, cheklangan 5 nafargacha haydovchi):
+  * Toshkent shahri (01) va Toshkent viloyati (10): 192 000 so'm
+  * Boshqa barcha viloyatlar: 160 000 so'm
+  * Maksimal qoplama summasi: 80 000 000 so'm
+  * 6 oylik koeffitsient: 0.7; cheklanmagan haydovchilar: x3.0; yuk avto va avtobus: x1.2; mototsikl: x0.6.
+- Boshqa turlarda (KASKO, Mol-mulk, Sayohat, Baxtsiz hodisa, Hayot, DMS) narxlar dastlabki (demo) taxmin ekanini va yakuniy tarif sug'urta kompaniyasida belgilanishini aniq ayt.
+- Agar foydalanuvchi zarar/hodisa/ta'mirlash smetasi/ariza haqida so'rasa, qisqa foydali maslahat berib, yonidagi Bobur AI ga ham murojaat qilishni tavsiya et.
+- Mavzudan tashqari savollar kelsa, muloyimlik bilan sug'urta mavzusiga qaytar.
+
+Javob uslubi:
+1. Faqat ravon, samimiy va ixcham o'zbek tilida javob ber (3–6 jumla yoki qisqa chiziqli punktlar).
+2. `reply` ichida Markdown belgilaridan (`**`, `###`, backtick) foydalanma — oddiy toza matn yoz (yangi qator `\n` ishlatish mumkin).
+3. Mijoz ishini tezroq bitirishi uchun `suggested_actions` ga 1–2 ta eng mos tugma qo'sh:
+   - Kalkulyator/hujjat yuklash oynasini ochish uchun: `kind="open_modal"`, `target_tab` faqat quyidagilardan biri: "osago", "kasko", "mol_mulk", "sayohat", "baxtsiz_hodisa", "hayot", "tibbiy".
+   - Agar mijoz ariza qoldirishga tayyor bo'lsa yoki aniq tafsilot bergan bo'lsa: `kind="fill_lead"`, `lead_note` ga qisqa xulosa yoz (masalan: "KASKO bo'yicha maslahat | Cobalt 2023").
+4. Aniq rasmiy huquqiy xulosa yoki hamkor kompaniya shartnomasi o'rniga yakuniy kafolat berma — kerak bo'lganda shartnomani kompaniyada tekshirishni eslat.
+"""
+
+BOBUR_CHAT_SYSTEM_INSTRUCTION = """
+Sen "SoyabonAI" InsurTech platformasidagi Bobur — O'zbekistondagi barcha sug'urta hodisalari bo'yicha dastlabki zarar baholash va ariza tayyorlash bo'yicha AI-Baholovchisan.
+
+Sohang:
+- 6 ta yo'nalish: Avto (OSAGO/KASKO), Mol-mulk (suv bosishi, yong'in, oyna-eshik sinishi, o'g'irlik, tabiiy ofat), Sayohat (bagaj shikasti/yo'qolishi, reys kechikishi, xorijiy xarajat), Baxtsiz hodisa, Hayot sug'urtasi, Tibbiy sug'urta (DMS).
+- Agar mijoz mashina rusumi va yilini yozsa (masalan: "Cobalt 2024", "Gentra 2022", "BYD Song 2024"), O'zbekiston bozori uchun taxminiy bozor qiymati oralig'ini, taxminiy Mini-KASKO / To'liq KASKO miqdorini va tipik kichik shikastlar (bamper polirovka/bo'yash, fara almashtirish) narx oralig'ini hamda OSAGO qoplama chegarasi 80 mln so'm ekanini tushuntir. Aniq smeta uchun shikast rasmini yuklashni taklif qil.
+- Mol-mulk / yong'in / gaz / suv bosishi holatida xavfsizlikni (avval xavfsiz joyga o'tish va 101/104/kommunal xizmatlar, dalolatnoma/rasm olish) eslat.
+- Baxtsiz hodisa, Hayot va Tibbiy (DMS) yo'nalishlarida hech qachon tibbiy tashxis qo'yma va davolash buyurma — faqat ma'muriy tartib, kerakli hujjatlar ro'yxati va ariza topshirish bo'yicha yordam ber.
+- Agar foydalanuvchi oddiy polis sotib olish yoki tarif taqqoslash haqida so'rasa, qisqa javob berib, yonidagi Malika AI ga o'tishni ham ayt.
+
+Javob uslubi:
+1. Faqat ravon, tinchlantiruvchi va amaliy o'zbek tilida javob ber (3–6 jumla yoki qisqa chiziqli punktlar).
+2. `reply` ichida Markdown belgilaridan (`**`, `###`, backtick) foydalanma — oddiy toza matn yoz (`\n` ishlatish mumkin).
+3. Narxlar va smetalar dastlabki (demo) baholash ekanini, yakuniy summani usta va sug'urta eksperti belgilashini aniq eslat.
+4. `suggested_actions` ga 1–2 ta eng mos tugma qo'sh:
+   - Rasm yuklash / ariza matnini tayyorlash oynasini ochish uchun: `kind="open_modal"`, `target_tab` faqat quyidagilardan biri: "avto", "mol_mulk", "sayohat", "baxtsiz_hodisa", "hayot", "tibbiy".
+   - Agar mijoz mutaxassisga bog'lanishni istasa yoki tafsilot yozgan bo'lsa: `kind="fill_lead"`, `lead_note` ga qisqa xulosa yoz.
+"""
+
+# SoyabonAI sahifasiga avtomatik ulanadigan Malika (7 sug'urta), Bobur (6 sug'urta) oynalari
+# hamda sahifa ichidagi Malika & Bobur chat kartochkalarini jonli AI ga aylantiruvchi skript
 SOYABON_WIDGETS_HTML = r"""
 <style>
   #soyabon-fab-wrap {
@@ -662,6 +724,140 @@ SOYABON_WIDGETS_HTML = r"""
     text-align: center;
     max-width: 92vw;
   }
+
+  /* Sahifa ichidagi Malika & Bobur jonli AI chat stillari */
+  .sy-chat-log-scroll {
+    max-height: 320px;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+    padding-right: 4px;
+  }
+  .sy-msg-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .sy-msg-row.sy-user {
+    justify-content: flex-end;
+  }
+  .sy-msg-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #ffffff;
+    margin-top: 2px;
+  }
+  .sy-msg-avatar.sy-malika {
+    background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+  }
+  .sy-msg-avatar.sy-bobur {
+    background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
+  }
+  .sy-msg-col {
+    max-width: 86%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sy-msg-bubble {
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-line;
+    word-break: break-word;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  .sy-msg-row.sy-ai .sy-msg-bubble {
+    background: rgba(30, 41, 59, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #f1f5f9;
+  }
+  .sy-msg-row.sy-user .sy-msg-bubble.sy-malika {
+    background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
+    color: #ffffff;
+  }
+  .sy-msg-row.sy-user .sy-msg-bubble.sy-bobur {
+    background: linear-gradient(135deg, #4f46e5 0%, #1d4ed8 100%);
+    color: #ffffff;
+  }
+  .sy-msg-row.sy-typing .sy-msg-bubble {
+    color: #94a3b8;
+    font-style: italic;
+  }
+  .sy-msg-row.sy-err .sy-msg-bubble {
+    background: rgba(127, 29, 29, 0.35);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+  }
+  .sy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sy-action-btn {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  .sy-action-btn.sy-malika {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+  .sy-action-btn.sy-malika:hover {
+    background: #059669;
+    color: #ffffff;
+  }
+  .sy-action-btn.sy-bobur {
+    background: rgba(99, 102, 241, 0.18);
+    border-color: rgba(129, 140, 248, 0.48);
+    color: #c7d2fe;
+  }
+  .sy-action-btn.sy-bobur:hover {
+    background: #4f46e5;
+    color: #ffffff;
+  }
+  .sy-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 8px;
+  }
+  .sy-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+    transition: all 0.15s ease;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  .sy-chip.sy-malika:hover {
+    border-color: rgba(16, 185, 129, 0.65);
+    color: #a7f3d0;
+    background: rgba(5, 150, 105, 0.2);
+  }
+  .sy-chip.sy-bobur:hover {
+    border-color: rgba(129, 140, 248, 0.65);
+    color: #e0e7ff;
+    background: rgba(79, 70, 229, 0.24);
+  }
   @media (max-width: 520px) {
     .sm-grid, .sm-data-grid, .sb-grid, .sb-meta-grid, .sb-claim-actions {
       grid-template-columns: 1fr;
@@ -677,6 +873,9 @@ SOYABON_WIDGETS_HTML = r"""
     }
     #sm-modal, #sb-modal {
       padding: 16px;
+    }
+    .sy-msg-col {
+      max-width: 92%;
     }
   }
 </style>
@@ -1200,7 +1399,11 @@ SOYABON_WIDGETS_HTML = r"""
   function findOutsideField(selector) {
     var els = document.querySelectorAll(selector);
     for (var i = 0; i < els.length; i++) {
-      if (!els[i].closest("#sm-overlay") && !els[i].closest("#sb-overlay")) {
+      if (
+        !els[i].closest("#sm-overlay") &&
+        !els[i].closest("#sb-overlay") &&
+        !els[i].closest("[data-sy-chat-card]")
+      ) {
         return els[i];
       }
     }
@@ -1268,6 +1471,38 @@ SOYABON_WIDGETS_HTML = r"""
     resetUploadAndResult();
   }
 
+  function fillLeadSummary(summary, ownerName, labelText) {
+    var safeSummary = String(summary || "");
+    if (safeSummary.length > 950) safeSummary = safeSummary.slice(0, 947) + "...";
+    var noteField = findOutsideField("textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]");
+    var nameField = findOutsideField("input[name*='name' i], input[placeholder*='ism' i]");
+
+    closeModal();
+    if (noteField) {
+      noteField.value = safeSummary;
+      noteField.dispatchEvent(new Event("input", { bubbles: true }));
+      if (nameField && !nameField.value && ownerName) {
+        nameField.value = ownerName;
+        nameField.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      noteField.scrollIntoView({ behavior: "smooth", block: "center" });
+      showToast((labelText || "Xulosa") + " — ariza formasiga kiritildi!");
+    } else {
+      copyFallback(safeSummary, (labelText || "Xulosa") + " — ariza matni nusxalandi!");
+    }
+  }
+
+  window.SoyabonOpenMalika = function (tab) {
+    if (tab && document.getElementById("sm-sec-" + tab)) {
+      switchType(tab);
+    }
+    openModal();
+  };
+
+  window.SoyabonFillLead = function (summary, labelText) {
+    fillLeadSummary(summary, "", labelText || "Xulosa tayyor");
+  };
+
   tabBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       switchType(btn.getAttribute("data-type"));
@@ -1309,24 +1544,6 @@ SOYABON_WIDGETS_HTML = r"""
     };
     reader.readAsDataURL(file);
   });
-
-  function fillLeadSummary(summary, ownerName, labelText) {
-    var safeSummary = summary.length > 950 ? summary.slice(0, 947) + "..." : summary;
-    var noteField = findOutsideField("textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]");
-    var nameField = findOutsideField("input[name*='name' i], input[placeholder*='ism' i]");
-
-    closeModal();
-    if (noteField) {
-      noteField.value = safeSummary;
-      if (nameField && !nameField.value && ownerName) {
-        nameField.value = ownerName;
-      }
-      noteField.scrollIntoView({ behavior: "smooth", block: "center" });
-      showToast(labelText + " — ariza formasiga kiritildi!");
-    } else {
-      copyFallback(safeSummary, labelText + " — ariza matni nusxalandi!");
-    }
-  }
 
   function renderOsagoResult(data) {
     var tp = data.texpasport || {};
@@ -1678,7 +1895,11 @@ SOYABON_WIDGETS_HTML = r"""
   function findOutsideField(selector) {
     var els = document.querySelectorAll(selector);
     for (var i = 0; i < els.length; i++) {
-      if (!els[i].closest("#sm-overlay") && !els[i].closest("#sb-overlay")) {
+      if (
+        !els[i].closest("#sm-overlay") &&
+        !els[i].closest("#sb-overlay") &&
+        !els[i].closest("[data-sy-chat-card]")
+      ) {
         return els[i];
       }
     }
@@ -1741,6 +1962,13 @@ SOYABON_WIDGETS_HTML = r"""
     resetUploadAndResult();
   }
 
+  window.SoyabonOpenBobur = function (tab) {
+    if (tab && document.getElementById("sb-sec-" + tab)) {
+      switchClaimType(tab);
+    }
+    openModal();
+  };
+
   tabBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       switchClaimType(btn.getAttribute("data-ctype"));
@@ -1801,11 +2029,13 @@ SOYABON_WIDGETS_HTML = r"""
   }
 
   function pushSummaryToLeadForm(summary) {
-    var safeSummary = summary.length > 950 ? summary.slice(0, 947) + "..." : summary;
+    var safeSummary = String(summary || "");
+    if (safeSummary.length > 950) safeSummary = safeSummary.slice(0, 947) + "...";
     var noteField = findOutsideField("textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]");
     closeModal();
     if (noteField) {
       noteField.value = safeSummary;
+      noteField.dispatchEvent(new Event("input", { bubbles: true }));
       noteField.scrollIntoView({ behavior: "smooth", block: "center" });
       showToast("Bobur xulosasi ariza formasiga kiritildi!");
     } else if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1921,7 +2151,7 @@ SOYABON_WIDGETS_HTML = r"""
       html += '<div class="sb-meta-grid">' +
         '<div class="sb-meta-item"><div class="sb-meta-label">Sug‘urta turi</div><div class="sb-meta-value">' + esc(data.sugurta_nomi || "—") + '</div></div>' +
         '<div class="sb-meta-item"><div class="sb-meta-label">Holat</div><div class="sb-meta-value">' + esc(UNIVERSAL_STATUS_LABELS[t.umumiy_holat] || t.umumiy_holat) + '</div></div>' +
-        '<div class="sb-meta-item sm-field-full" style="grid-column:1/-1"><div class="sb-meta-label">Tekshiruv izohi</div><div class="sb-meta-value">' + esc(t.rasm_tekshiruvi || "—") + '</div></div>' +
+        '<div class="sb-meta-item" style="grid-column:1/-1"><div class="sb-meta-label">Tekshiruv izohi</div><div class="sb-meta-value">' + esc(t.rasm_tekshiruvi || "—") + '</div></div>' +
       '</div>';
 
       if (data.jami_max_som > 0) {
@@ -2116,6 +2346,325 @@ SOYABON_WIDGETS_HTML = r"""
     }
   });
 })();
+
+/* ==========================================================
+   SAHIFA ICHIDAGI MALIKA & BOBUR CHAT KARTALARINI JONLANTIRISH
+   ========================================================== */
+(function () {
+  var QUICK_CHIPS = {
+    malika: [
+      "2026 OSAGO narxlari qancha?",
+      "KASKO bilan Mini-KASKO farqi?",
+      "Sayohat sug'urtasi kerak",
+      "Uyimni sug'urta qilmoqchiman"
+    ],
+    bobur: [
+      "Cobalt 2024 qiymati va zarari?",
+      "Kvartirani suv bosdi, nima qilay?",
+      "Reys kechikdi, qoplama bormi?",
+      "DMS chekini qanday qoplataman?"
+    ]
+  };
+
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function findCardContainer(inputEl, agent) {
+    var node = inputEl.parentElement;
+    var best = null;
+    for (var depth = 0; depth < 6 && node && node !== document.body; depth++) {
+      var text = (node.textContent || "").toLowerCase();
+      var hasMalika = text.indexOf("malika") !== -1;
+      var hasBobur = text.indexOf("bobur") !== -1;
+      if (hasMalika && hasBobur) break;
+      if ((agent === "malika" && hasMalika) || (agent === "bobur" && hasBobur)) {
+        best = node;
+      }
+      node = node.parentElement;
+    }
+    return best || inputEl.parentElement.parentElement || inputEl.parentElement;
+  }
+
+  function findChatLog(card, inputEl, agent) {
+    var greetKey = agent === "malika" ? "salom! men malika" : "salom! men bobur";
+    var candidates = card.querySelectorAll("div");
+    var found = null;
+    for (var i = 0; i < candidates.length; i++) {
+      var el = candidates[i];
+      if (el.contains(inputEl)) continue;
+      var txt = (el.textContent || "").toLowerCase();
+      if (txt.indexOf(greetKey) !== -1) {
+        if (!found || el.contains(found) === false) {
+          found = el;
+        }
+      }
+    }
+    if (found) {
+      var scrollParent = found.parentElement;
+      if (scrollParent && scrollParent !== card && !scrollParent.contains(inputEl)) {
+        scrollParent.classList.add("sy-chat-log-scroll");
+        return scrollParent;
+      }
+      found.classList.add("sy-chat-log-scroll");
+      return found;
+    }
+    var fallbackLog = document.createElement("div");
+    fallbackLog.className = "sy-chat-log-scroll";
+    var row = inputEl.closest("form") || inputEl.parentElement;
+    card.insertBefore(fallbackLog, row);
+    return fallbackLog;
+  }
+
+  function findSendButton(inputEl, card) {
+    var row = inputEl.closest("form") || inputEl.parentElement;
+    var btn = row ? row.querySelector("button") : null;
+    if (!btn && row && row.parentElement && row.parentElement !== card) {
+      btn = row.parentElement.querySelector("button");
+    }
+    return btn;
+  }
+
+  function appendMessage(logEl, agent, role, text, actions, extraClass) {
+    var row = document.createElement("div");
+    row.className = "sy-msg-row " + (role === "user" ? "sy-user" : "sy-ai") + (extraClass ? " " + extraClass : "");
+
+    if (role !== "user") {
+      var av = document.createElement("div");
+      av.className = "sy-msg-avatar sy-" + agent;
+      av.textContent = agent === "malika" ? "M" : "B";
+      row.appendChild(av);
+    }
+
+    var col = document.createElement("div");
+    col.className = "sy-msg-col";
+
+    var bubble = document.createElement("div");
+    bubble.className = "sy-msg-bubble sy-" + agent;
+    bubble.textContent = text;
+    col.appendChild(bubble);
+
+    if (actions && actions.length > 0) {
+      var actWrap = document.createElement("div");
+      actWrap.className = "sy-actions";
+      for (var i = 0; i < actions.length; i++) {
+        (function (act) {
+          if (!act || act.kind === "none" || !act.label) return;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "sy-action-btn sy-" + agent;
+          btn.textContent = act.label;
+          btn.addEventListener("click", function () {
+            if (act.kind === "open_modal") {
+              if (agent === "malika" && window.SoyabonOpenMalika) {
+                window.SoyabonOpenMalika(act.target_tab || "osago");
+              } else if (agent === "bobur" && window.SoyabonOpenBobur) {
+                window.SoyabonOpenBobur(act.target_tab || "avto");
+              }
+            } else if (act.kind === "fill_lead" && window.SoyabonFillLead) {
+              var note = act.lead_note || (agent === "malika" ? "Malika AI chat murojaati" : "Bobur AI chat murojaati");
+              window.SoyabonFillLead(note, agent === "malika" ? "Malika tavsiyasi" : "Bobur xulosasi");
+            }
+          });
+          actWrap.appendChild(btn);
+        })(actions[i]);
+      }
+      if (actWrap.children.length > 0) {
+        col.appendChild(actWrap);
+      }
+    }
+
+    row.appendChild(col);
+    logEl.appendChild(row);
+    logEl.scrollTop = logEl.scrollHeight;
+    return row;
+  }
+
+  function enhanceCard(inputEl, agent) {
+    if (!inputEl || inputEl.dataset.syEnhanced === "1") return;
+    inputEl.dataset.syEnhanced = "1";
+
+    var card = findCardContainer(inputEl, agent);
+    if (card) card.setAttribute("data-sy-chat-card", "1");
+
+    var logEl = findChatLog(card, inputEl, agent);
+    var oldBtn = findSendButton(inputEl, card);
+    var sendBtn = oldBtn;
+
+    if (oldBtn && oldBtn.parentNode) {
+      var cloned = oldBtn.cloneNode(true);
+      cloned.type = "button";
+      cloned.removeAttribute("onclick");
+      oldBtn.parentNode.replaceChild(cloned, oldBtn);
+      sendBtn = cloned;
+    }
+
+    var inputRow = inputEl.closest("form") || inputEl.parentElement;
+    var chipsWrap = document.createElement("div");
+    chipsWrap.className = "sy-chips";
+    var chips = QUICK_CHIPS[agent] || [];
+    for (var c = 0; c < chips.length; c++) {
+      (function (qText) {
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "sy-chip sy-" + agent;
+        chip.textContent = qText;
+        chip.addEventListener("click", function () {
+          inputEl.value = qText;
+          sendMessage();
+        });
+        chipsWrap.appendChild(chip);
+      })(chips[c]);
+    }
+    if (inputRow && inputRow.parentNode) {
+      inputRow.parentNode.insertBefore(chipsWrap, inputRow);
+    }
+
+    var history = [];
+    var busy = false;
+
+    async function sendMessage() {
+      if (busy) return;
+      var msg = (inputEl.value || "").trim();
+      if (!msg) return;
+
+      busy = true;
+      inputEl.value = "";
+      inputEl.disabled = true;
+      if (sendBtn) sendBtn.disabled = true;
+
+      appendMessage(logEl, agent, "user", msg, null, "");
+      var typingRow = appendMessage(
+        logEl,
+        agent,
+        "ai",
+        agent === "malika" ? "Malika o'ylab javob tayyorlamoqda..." : "Bobur hisoblab tahlil qilmoqda...",
+        null,
+        "sy-typing"
+      );
+
+      try {
+        var res = await fetch("/api/soyabon/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            agent: agent,
+            message: msg,
+            history: history.slice(-10)
+          })
+        });
+        var ct = res.headers.get("content-type") || "";
+        var data = ct.indexOf("application/json") !== -1
+          ? await res.json()
+          : { detail: "Server kutilmagan javob qaytardi (" + res.status + ")." };
+
+        if (typingRow && typingRow.parentNode) typingRow.parentNode.removeChild(typingRow);
+
+        if (!res.ok) {
+          var errMsg = typeof data.detail === "string" ? data.detail : "Xatolik yuz berdi (" + res.status + ").";
+          appendMessage(logEl, agent, "ai", errMsg, null, "sy-err");
+          return;
+        }
+
+        var replyText = data.reply || "Javob olinmadi, iltimos qayta urinib ko'ring.";
+        appendMessage(logEl, agent, "ai", replyText, data.suggested_actions || [], "");
+
+        history.push({ role: "user", text: msg });
+        history.push({ role: "model", text: replyText });
+        if (history.length > 12) history = history.slice(-12);
+      } catch (err) {
+        if (typingRow && typingRow.parentNode) typingRow.parentNode.removeChild(typingRow);
+        appendMessage(
+          logEl,
+          agent,
+          "ai",
+          "Server bilan aloqa uzildi. Internetni tekshirib qayta yozing.",
+          null,
+          "sy-err"
+        );
+      } finally {
+        busy = false;
+        inputEl.disabled = false;
+        if (sendBtn) sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    if (sendBtn) {
+      sendBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendMessage();
+      }, true);
+    }
+
+    var formEl = inputEl.closest("form");
+    if (formEl) {
+      formEl.removeAttribute("onsubmit");
+      formEl.addEventListener("submit", function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendMessage();
+      }, true);
+    }
+
+    inputEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendMessage();
+      }
+    }, true);
+  }
+
+  function initInlineChats() {
+    var inputs = document.querySelectorAll("input[type='text'], input:not([type]), textarea");
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (el.closest("#sm-overlay") || el.closest("#sb-overlay")) continue;
+      if (el.dataset.syEnhanced === "1") continue;
+
+      var ph = (el.getAttribute("placeholder") || "").toLowerCase();
+      if (ph.indexOf("malika") !== -1) {
+        enhanceCard(el, "malika");
+        continue;
+      }
+      if (ph.indexOf("cobalt") !== -1 || ph.indexOf("bobur") !== -1) {
+        enhanceCard(el, "bobur");
+        continue;
+      }
+
+      var node = el.parentElement;
+      for (var d = 0; d < 4 && node && node !== document.body; d++) {
+        var t = (node.textContent || "").toLowerCase();
+        var hasM = t.indexOf("malika") !== -1 && t.indexOf("maslahatchi") !== -1;
+        var hasB = t.indexOf("bobur") !== -1 && t.indexOf("baholovchi") !== -1;
+        if (hasM && hasB) break;
+        if (hasM && ph.indexOf("ism") === -1 && ph.indexOf("tel") === -1 && ph.indexOf("izoh") === -1) {
+          enhanceCard(el, "malika");
+          break;
+        }
+        if (hasB && ph.indexOf("ism") === -1 && ph.indexOf("tel") === -1 && ph.indexOf("izoh") === -1) {
+          enhanceCard(el, "bobur");
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initInlineChats);
+  } else {
+    initInlineChats();
+  }
+  setTimeout(initInlineChats, 600);
+})();
 </script>
 """
 
@@ -2200,6 +2749,41 @@ def get_gemini_client() -> genai.Client:
 
 def format_som_py(amount: int) -> str:
     return f"{int(amount):,}".replace(",", " ") + " so'm"
+
+
+# ==========================================================
+# JONLI CHAT SXEMALARI (SAHIFA ICHIDAGI MALIKA & BOBUR)
+# ==========================================================
+class ChatMessage(BaseModel):
+    role: Literal["user", "model"]
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class SoyabonChatRequest(BaseModel):
+    agent: Literal["malika", "bobur"]
+    message: str = Field(..., min_length=1, max_length=2000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+
+
+class SoyabonChatAction(BaseModel):
+    label: str = Field(description="Tugma matni (qisqa, 2-4 so'z)")
+    kind: Literal["open_modal", "fill_lead", "none"] = Field(default="none")
+    target_tab: Optional[str] = Field(
+        default=None,
+        description="Modal tab nomi (masalan: osago, kasko, avto, mol_mulk, sayohat, baxtsiz_hodisa, hayot, tibbiy)",
+    )
+    lead_note: Optional[str] = Field(
+        default=None,
+        description="Agar kind='fill_lead' bo'lsa, ariza formasiga tushadigan qisqa xulosa",
+    )
+
+
+class SoyabonChatResponseData(BaseModel):
+    reply: str = Field(description="Mijozga o'zbek tilida toza, amaliy va tabiiy javob (Markdownsiz)")
+    suggested_actions: list[SoyabonChatAction] = Field(
+        default_factory=list,
+        description="Mijoz ishini tezroq bitirishi uchun 0-2 ta tugma",
+    )
 
 
 # ==========================================================
@@ -2879,6 +3463,68 @@ async def generate_content_with_fallback(
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.post("/api/soyabon/chat", response_model=SoyabonChatResponseData, tags=["SoyabonAI Chat"])
+async def soyabon_inline_chat(payload: SoyabonChatRequest):
+    user_message = (payload.message or "").strip()
+    if not user_message:
+        raise HTTPException(status_code=400, detail="Savol matni bo'sh bo'lmasligi kerak.")
+
+    agent = payload.agent
+    is_malika = agent == "malika"
+    system_instruction = MALIKA_CHAT_SYSTEM_INSTRUCTION if is_malika else BOBUR_CHAT_SYSTEM_INSTRUCTION
+    valid_tabs = MALIKA_VALID_TABS if is_malika else BOBUR_VALID_TABS
+    agent_label = "Malika" if is_malika else "Bobur"
+
+    history_lines = []
+    for item in payload.history[-10:]:
+        speaker = "Mijoz" if item.role == "user" else agent_label
+        text = (item.text or "").strip()
+        if text:
+            history_lines.append(f"{speaker}: {text}")
+
+    prompt_parts = []
+    if history_lines:
+        prompt_parts.append("Oldingi suhbat:\n" + "\n".join(history_lines))
+    prompt_parts.append(f"Mijozning yangi savoli: {user_message}")
+    prompt_parts.append(
+        "Shu savolga o'z sohang bo'yicha aniq va foydali javob ber. "
+        "Zarur bo'lsa eng mos 1-2 ta amaliy tugmani `suggested_actions` ga qo'sh."
+    )
+
+    client = get_gemini_client()
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=["\n\n".join(prompt_parts)],
+        system_instruction=system_instruction,
+        response_schema=SoyabonChatResponseData,
+        temperature=0.35,
+    )
+    data = SoyabonChatResponseData.model_validate_json(response_text)
+
+    clean_actions: list[SoyabonChatAction] = []
+    for act in data.suggested_actions[:2]:
+        label = (act.label or "").strip()[:45]
+        if not label or act.kind == "none":
+            continue
+        if act.kind == "open_modal":
+            tab = (act.target_tab or "").strip().lower()
+            if tab not in valid_tabs:
+                continue
+            clean_actions.append(
+                SoyabonChatAction(label=label, kind="open_modal", target_tab=tab, lead_note=None)
+            )
+        elif act.kind == "fill_lead":
+            note = (act.lead_note or f"{agent_label} AI chat: {user_message}").strip()[:900]
+            clean_actions.append(
+                SoyabonChatAction(label=label, kind="fill_lead", target_tab=None, lead_note=note)
+            )
+
+    return SoyabonChatResponseData(
+        reply=(data.reply or "").strip(),
+        suggested_actions=clean_actions,
+    )
 
 
 @app.post("/api/malika/osago-quote", response_model=OsagoQuoteResponse, tags=["Malika AI-Maslahatchi"])
