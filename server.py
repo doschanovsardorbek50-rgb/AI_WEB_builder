@@ -74,6 +74,672 @@ Qoidalar:
 6. `malika_xabari` maydonida mijozga 1-2 jumlada samimiy, tushunarli o'zbek tilida javob yoz.
 """
 
+# SoyabonAI sahifasiga avtomatik ulanadigan Malika AI yuklash oynasi
+SOYABON_MALIKA_WIDGET_HTML = r"""
+<style>
+  #sm-fab {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 9998;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 18px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+    color: #ffffff;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(5, 150, 105, 0.35);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  #sm-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(5, 150, 105, 0.45);
+  }
+  #sm-fab-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 800;
+  }
+  #sm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    box-sizing: border-box;
+  }
+  #sm-overlay.sm-open {
+    display: flex;
+  }
+  #sm-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 92vh;
+    overflow-y: auto;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    padding: 22px;
+    box-sizing: border-box;
+  }
+  #sm-modal * {
+    box-sizing: border-box;
+  }
+  .sm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .sm-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .sm-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .sm-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .sm-subtitle {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: #64748b;
+  }
+  .sm-close {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .sm-close:hover {
+    background: #e2e8f0;
+  }
+  .sm-dropzone {
+    display: block;
+    border: 2px dashed #cbd5e1;
+    border-radius: 14px;
+    padding: 18px 14px;
+    text-align: center;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    margin-bottom: 14px;
+  }
+  .sm-dropzone:hover {
+    border-color: #059669;
+    background: #ecfdf5;
+  }
+  .sm-dropzone input[type="file"] {
+    display: none;
+  }
+  .sm-drop-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 4px;
+  }
+  .sm-drop-sub {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0;
+  }
+  #sm-preview {
+    display: none;
+    max-width: 100%;
+    max-height: 180px;
+    border-radius: 10px;
+    margin: 10px auto 0;
+    border: 1px solid #e2e8f0;
+  }
+  #sm-file-name {
+    display: none;
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #059669;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .sm-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .sm-field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 4px;
+  }
+  .sm-field select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    outline: none;
+  }
+  .sm-field-full {
+    grid-column: 1 / -1;
+  }
+  #sm-submit {
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 12px;
+    background: #059669;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  #sm-submit:hover {
+    background: #047857;
+  }
+  #sm-submit:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+  }
+  #sm-error {
+    display: none;
+    margin-top: 12px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  #sm-result {
+    display: none;
+    margin-top: 16px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 16px;
+  }
+  .sm-bubble {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #064e3b;
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+  .sm-warn {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12.5px;
+    margin-bottom: 12px;
+  }
+  .sm-data-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .sm-data-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .sm-data-label {
+    font-size: 11px;
+    color: #64748b;
+    margin-bottom: 2px;
+  }
+  .sm-data-value {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    word-break: break-word;
+  }
+  .sm-price-box {
+    padding: 14px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    margin-bottom: 12px;
+  }
+  .sm-price-label {
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .sm-price-num {
+    font-size: 26px;
+    font-weight: 800;
+    margin: 4px 0;
+  }
+  .sm-price-note {
+    font-size: 12px;
+    color: #cbd5e1;
+    line-height: 1.4;
+  }
+  .sm-offer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    background: #ffffff;
+  }
+  .sm-offer-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .sm-offer-meta {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .sm-offer-right {
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .sm-offer-price {
+    font-size: 13px;
+    font-weight: 700;
+    color: #059669;
+    margin-bottom: 5px;
+  }
+  .sm-pick-btn {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sm-pick-btn:hover {
+    background: #059669;
+  }
+  #sm-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    z-index: 10000;
+    display: none;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #ffffff;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.3);
+  }
+  @media (max-width: 520px) {
+    .sm-grid, .sm-data-grid {
+      grid-template-columns: 1fr;
+    }
+    #sm-fab {
+      right: 14px;
+      bottom: 14px;
+      padding: 11px 15px;
+      font-size: 13px;
+    }
+    #sm-modal {
+      padding: 16px;
+    }
+  }
+</style>
+
+<button id="sm-fab" type="button" aria-label="Malika AI texpasport yuklash">
+  <span id="sm-fab-badge">M</span>
+  <span>Malika AI — Texpasport</span>
+</button>
+
+<div id="sm-overlay" role="dialog" aria-modal="true" aria-labelledby="sm-modal-title">
+  <div id="sm-modal">
+    <div class="sm-header">
+      <div class="sm-title-wrap">
+        <div class="sm-avatar">M</div>
+        <div>
+          <h3 class="sm-title" id="sm-modal-title">Malika — AI-Maslahatchi</h3>
+          <p class="sm-subtitle">Texpasport rasmini yuklang, 2026-yilgi OSAGO narxini hisoblayman</p>
+        </div>
+      </div>
+      <button id="sm-close-btn" class="sm-close" type="button" aria-label="Yopish">&times;</button>
+    </div>
+
+    <label class="sm-dropzone" for="sm-file">
+      <input id="sm-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <p class="sm-drop-title">Texpasport rasmini tanlang yoki kameradan oling</p>
+      <p class="sm-drop-sub">JPG, PNG yoki WEBP (eng ko‘pi 5 MB)</p>
+      <img id="sm-preview" alt="Texpasport ko‘rinishi">
+      <p id="sm-file-name"></p>
+    </label>
+
+    <div class="sm-grid">
+      <div class="sm-field">
+        <label for="sm-muddat">Sug‘urta muddati</label>
+        <select id="sm-muddat">
+          <option value="12" selected>12 oy (1 yil)</option>
+          <option value="6">6 oy</option>
+        </select>
+      </div>
+      <div class="sm-field">
+        <label for="sm-drivers">Haydovchilar soni</label>
+        <select id="sm-drivers">
+          <option value="false" selected>Cheklangan (5 nafargacha)</option>
+          <option value="true">Cheklanmagan</option>
+        </select>
+      </div>
+      <div class="sm-field sm-field-full">
+        <label for="sm-hudud">Hudud (ixtiyoriy)</label>
+        <select id="sm-hudud">
+          <option value="" selected>Avtomatik aniqlash (davlat raqamidan)</option>
+          <option value="Toshkent shahri">Toshkent shahri</option>
+          <option value="Toshkent viloyati">Toshkent viloyati</option>
+          <option value="Boshqa viloyat">Boshqa viloyat</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="sm-submit" type="button">Malika bilan hisoblash</button>
+    <div id="sm-error"></div>
+    <div id="sm-result"></div>
+  </div>
+</div>
+
+<div id="sm-toast"></div>
+
+<script>
+(function () {
+  var fab = document.getElementById("sm-fab");
+  var overlay = document.getElementById("sm-overlay");
+  var closeBtn = document.getElementById("sm-close-btn");
+  var fileInput = document.getElementById("sm-file");
+  var previewImg = document.getElementById("sm-preview");
+  var fileNameEl = document.getElementById("sm-file-name");
+  var muddatEl = document.getElementById("sm-muddat");
+  var driversEl = document.getElementById("sm-drivers");
+  var hududEl = document.getElementById("sm-hudud");
+  var submitBtn = document.getElementById("sm-submit");
+  var errorEl = document.getElementById("sm-error");
+  var resultEl = document.getElementById("sm-result");
+  var toastEl = document.getElementById("sm-toast");
+  var lastResponse = null;
+
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatSom(num) {
+    return String(Math.round(Number(num) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.display = "block";
+    clearTimeout(toastEl._timer);
+    toastEl._timer = setTimeout(function () {
+      toastEl.style.display = "none";
+    }, 3500);
+  }
+
+  function openModal() {
+    overlay.classList.add("sm-open");
+  }
+
+  function closeModal() {
+    overlay.classList.remove("sm-open");
+  }
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.style.display = "block";
+  }
+
+  function clearError() {
+    errorEl.textContent = "";
+    errorEl.style.display = "none";
+  }
+
+  fab.addEventListener("click", openModal);
+  closeBtn.addEventListener("click", closeModal);
+  overlay.addEventListener("click", function (e) {
+    if (e.target === overlay) closeModal();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && overlay.classList.contains("sm-open")) closeModal();
+  });
+
+  fileInput.addEventListener("change", function () {
+    clearError();
+    resultEl.style.display = "none";
+    resultEl.innerHTML = "";
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      previewImg.style.display = "none";
+      fileNameEl.style.display = "none";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showError("Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm tanlang.");
+      fileInput.value = "";
+      previewImg.style.display = "none";
+      fileNameEl.style.display = "none";
+      return;
+    }
+    fileNameEl.textContent = file.name;
+    fileNameEl.style.display = "block";
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      previewImg.src = ev.target.result;
+      previewImg.style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function fillLeadForm(offer) {
+    var tp = (lastResponse && lastResponse.texpasport) || {};
+    var summary =
+      "OSAGO 2026 | " + offer.kompaniya +
+      " | Narx: " + formatSom(offer.narx_som) +
+      (tp.davlat_raqami ? " | Raqam: " + tp.davlat_raqami : "") +
+      (tp.marka_model ? " | Avto: " + tp.marka_model : "") +
+      (tp.texpasport_seriya_raqam ? " | Texpasport: " + tp.texpasport_seriya_raqam : "");
+
+    var noteField = document.querySelector(
+      "textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]"
+    );
+    var nameField = document.querySelector(
+      "input[name*='name' i], input[placeholder*='ism' i]"
+    );
+
+    closeModal();
+    if (noteField) {
+      noteField.value = summary;
+      if (nameField && !nameField.value && tp.egasi_fish) {
+        nameField.value = tp.egasi_fish;
+      }
+      noteField.scrollIntoView({ behavior: "smooth", block: "center" });
+      showToast(offer.kompaniya + " tanlandi — ariza formasiga kiritildi!");
+    } else {
+      showToast(offer.kompaniya + " tanlandi (" + formatSom(offer.narx_som) + ")");
+    }
+  }
+
+  function renderResult(data) {
+    lastResponse = data;
+    var tp = data.texpasport || {};
+    var osago = data.osago || null;
+    var html = "";
+
+    html += '<div class="sm-bubble"><strong>Malika:</strong> ' + esc(tp.malika_xabari || "Tahlil tugadi.") + "</div>";
+
+    if (tp.qoshimcha_taraf_kerak) {
+      html += '<div class="sm-warn">Maslahat: to‘liqroq ma’lumot uchun texpasportning ikkinchi tarafini ham yuklashingiz mumkin.</div>';
+    }
+
+    if (data.success && osago) {
+      var rows = [
+        ["Davlat raqami", tp.davlat_raqami],
+        ["Marka / Model", tp.marka_model],
+        ["Ishlab chiqarilgan yili", tp.ishlab_chiqarilgan_yil],
+        ["Transport turi", tp.transport_turi],
+        ["Texpasport seriyasi", tp.texpasport_seriya_raqam],
+        ["Egasi", tp.egasi_fish],
+        ["Hudud", osago.hudud_nomi]
+      ];
+      html += '<div class="sm-data-grid">';
+      for (var i = 0; i < rows.length; i++) {
+        var val = rows[i][1] != null && rows[i][1] !== "" ? rows[i][1] : "—";
+        html += '<div class="sm-data-item"><div class="sm-data-label">' + esc(rows[i][0]) +
+          '</div><div class="sm-data-value">' + esc(val) + "</div></div>";
+      }
+      html += "</div>";
+
+      html += '<div class="sm-price-box">' +
+        '<div class="sm-price-label">2026-yilgi taxminiy OSAGO narxi (' + esc(osago.muddat_oy) + ' oy)</div>' +
+        '<div class="sm-price-num">' + esc(formatSom(osago.taxminiy_narx_som)) + "</div>" +
+        '<div class="sm-price-note">' + esc(osago.narx_eslatma) + "</div>" +
+        "</div>";
+
+      var offers = osago.takliflar || [];
+      for (var j = 0; j < offers.length; j++) {
+        var o = offers[j];
+        html += '<div class="sm-offer">' +
+          '<div>' +
+            '<div class="sm-offer-name">' + esc(o.kompaniya) + " · ★ " + esc(o.reyting) + "</div>" +
+            '<div class="sm-offer-meta">' + esc(o.afzallik) + " · " + esc(o.tolov_tezligi) + "</div>" +
+          "</div>" +
+          '<div class="sm-offer-right">' +
+            '<div class="sm-offer-price">' + esc(formatSom(o.narx_som)) + "</div>" +
+            '<button class="sm-pick-btn" type="button" data-idx="' + j + '">Tanlash</button>' +
+          "</div>" +
+        "</div>";
+      }
+    }
+
+    resultEl.innerHTML = html;
+    resultEl.style.display = "block";
+
+    var pickButtons = resultEl.querySelectorAll(".sm-pick-btn");
+    pickButtons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var idx = Number(btn.getAttribute("data-idx"));
+        if (osago && osago.takliflar && osago.takliflar[idx]) {
+          fillLeadForm(osago.takliflar[idx]);
+        }
+      });
+    });
+  }
+
+  submitBtn.addEventListener("click", async function () {
+    clearError();
+    resultEl.style.display = "none";
+    resultEl.innerHTML = "";
+
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      showError("Avval texpasport rasmini tanlang.");
+      return;
+    }
+
+    var formData = new FormData();
+    formData.append("file", file);
+    formData.append("muddat_oy", muddatEl.value);
+    formData.append("cheklanmagan_haydovchilar", driversEl.value);
+    if (hududEl.value) {
+      formData.append("hudud_qolda", hududEl.value);
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Malika texpasportni o‘qimoqda...";
+
+    try {
+      var res = await fetch("/api/malika/osago-quote", {
+        method: "POST",
+        body: formData
+      });
+      var contentType = res.headers.get("content-type") || "";
+      var data = contentType.indexOf("application/json") !== -1
+        ? await res.json()
+        : { detail: "Server kutilmagan javob qaytardi (" + res.status + ")." };
+
+      if (!res.ok) {
+        var errMsg = typeof data.detail === "string"
+          ? data.detail
+          : "Xatolik yuz berdi (" + res.status + ").";
+        showError(errMsg);
+        return;
+      }
+
+      renderResult(data);
+    } catch (err) {
+      showError("Server bilan aloqa uzildi. Internetni tekshirib qayta urinib ko‘ring.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Malika bilan hisoblash";
+    }
+  });
+})();
+</script>
+"""
+
 app = FastAPI(title="AI Veb-Ilova Backend")
 
 app.add_middleware(
@@ -449,6 +1115,19 @@ async def view_site(project_slug: str):
         projects[0]["html_code"],
         flags=re.IGNORECASE,
     )
+
+    if project_slug.strip().lower() == "soyabon-ai":
+        if "</body>" in html_code.lower():
+            html_code = re.sub(
+                r"</body>",
+                lambda _: SOYABON_MALIKA_WIDGET_HTML + "\n</body>",
+                html_code,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            html_code += "\n" + SOYABON_MALIKA_WIDGET_HTML
+
     return HTMLResponse(content=html_code)
 
 
