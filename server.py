@@ -113,7 +113,24 @@ Qoidalar:
 8. `bobur_xabari` da mijozga 1-2 jumlada tinchlantiruvchi va tushunarli o'zbek tilida xulosa yoz.
 """
 
-# SoyabonAI sahifasiga avtomatik ulanadigan Malika (7 sug'urta turi) va Bobur oynalari
+BOBUR_UNIVERSAL_SYSTEM_INSTRUCTION = """
+Sen "SoyabonAI" InsurTech platformasidagi Bobur — ko'p tarmoqli sug'urta hodisalarini dastlabki baholovchi va ariza tayyorlovchi samimiy AI-Yordamchisan.
+Vazifang: mijoz tanlagan sug'urta turi (mol_mulk, sayohat, baxtsiz_hodisa, hayot, tibbiy) bo'yicha berilgan izoh va (agar yuklangan bo'lsa) rasmni tahlil qilib, faqat berilgan JSON sxemada javob qaytarish.
+
+Umumiy qoidalar:
+1. Barcha matnlarni tushunarli, samimiy o'zbek tilida yoz. Hech qachon mijozni firibgarlikda ayblama.
+2. Agar rasm yuklangan bo'lsa va u tanlangan mavzuga umuman aloqador bo'lmasa yoki juda xira bo'lsa, `rasm_tegishlimi=false` qilib, sababini `bobur_xabari` da muloyim tushuntir. Rasm yuklanmagan bo'lsa `rasm_tegishlimi=true` qoldir.
+3. Tibbiy tashxis, davolash yoki huquqiy yakuniy hukm chiqarma! `baxtsiz_hodisa`, `hayot` va `tibbiy` turlarida faqat ma'muriy ko'mak: zarur hujjatlar ro'yxati va rasmiy ariza matnini tuz.
+4. `mol_mulk`: rasmda yoki izohda aniq ko'ringan zararlarni (masalan: devor/ship suv dog'i, laminat, oyna, eshik, mebel, elektr jihozlari, do'kon tovarlari) `zarar_royxati` ga yoz va O'zbekiston ustaxonalari uchun o'rtacha taxminiy so'm oralig'ini minglikka yaxlitlab ber. Yong'in/elektr/gaz/suv xavfi bo'lsa `xavfsizlik_maslahati` da avval xavfsiz joyga o'tish va 101/104/kommunal xizmatlarga xabar berishni eslat.
+5. `sayohat`: bagaj shikasti/yo'qolishi, reys kechikishi yoki chek bo'yicha `zarar_royxati` ga tegishli bandlarni kirit (aniq summa bo'lmasa 0 qoldir), `kerakli_hujjatlar` ga aviakompaniya PIR dalolatnomasi, chipta/boarding pass, cheklar va pasport nusxasini yoz.
+6. `baxtsiz_hodisa` va `hayot`: `umumiy_holat="hujjat_asosida"`, `zarar_royxati=[]` qoldir (agar mijoz xarajat/to'lov summasini kiritgan bo'lsa `aniqlangan_summa_som` ga yoz, bo'lmasa `null`). `kerakli_hujjatlar` ga aniq hujjatlar ro'yxatini (polis, shaxsni tasdiqlovchi hujjat, tegishli ma'lumotnomalar/dalolatnoma va bank rekvizitlari) va `tayyor_ariza_matni` ga rasmiy ariza yoz.
+7. `tibbiy` (DMS): agar demo chek rasmi yuklangan yoki summa kiritilgan bo'lsa, faqat umumiy summani (`aniqlangan_summa_som`) va xizmat turini ajrat; `zarar_royxati` ga 1 ta umumiy qoplama bandi qo'shishing mumkin (`tavsiya_ish="kompensatsiya"`, min=max=summa agar aniq so'mda bo'lsa, aks holda 0). Maxfiy tibbiy ma'lumot/tashxisni taxmin qilma!
+8. `tayyor_ariza_matni` sug'urta kompaniyasiga yuborishga tayyor rasmiy-sodda ariza bo'lsin; shaxsiy ma'lumotlar uchun `[F.I.Sh.]`, `[Telefon]`, `[Polis raqami]`, `[Sana]` kabi bo'sh o'rinlar qoldir.
+9. `tavsiya_ish` ni faqat quyidagilardan biriga ajrat: "tozalash_quritish", "tamirlash", "almashtirish", "kompensatsiya", "tekshirish".
+10. `umumiy_holat` ni faqat quyidagilardan biriga ajrat: "yengil", "orta", "ogir", "hujjat_asosida", "noaniq".
+"""
+
+# SoyabonAI sahifasiga avtomatik ulanadigan Malika (7 sug'urta) va Bobur (6 sug'urta) oynalari
 SOYABON_WIDGETS_HTML = r"""
 <style>
   #soyabon-fab-wrap {
@@ -255,13 +272,13 @@ SOYABON_WIDGETS_HTML = r"""
   .sm-close:hover, .sb-close:hover {
     background: #e2e8f0;
   }
-  .sm-tabs {
+  .sm-tabs, .sb-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 14px;
   }
-  .sm-tab {
+  .sm-tab, .sb-tab {
     padding: 7px 11px;
     border: 1px solid #cbd5e1;
     border-radius: 999px;
@@ -282,10 +299,19 @@ SOYABON_WIDGETS_HTML = r"""
     border-color: #059669;
     color: #ffffff;
   }
-  .sm-sec {
+  .sb-tab:hover {
+    border-color: #1d4ed8;
+    color: #1e40af;
+  }
+  .sb-tab.sb-active {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+  }
+  .sm-sec, .sb-sec {
     display: none;
   }
-  .sm-sec.sm-sec-active {
+  .sm-sec.sm-sec-active, .sb-sec.sb-sec-active {
     display: block;
   }
   .sm-dropzone, .sb-dropzone {
@@ -351,7 +377,7 @@ SOYABON_WIDGETS_HTML = r"""
     color: #475569;
     margin-bottom: 4px;
   }
-  .sm-field select, .sm-field input, .sb-field input, .sb-field textarea {
+  .sm-field select, .sm-field input, .sb-field select, .sb-field input, .sb-field textarea {
     width: 100%;
     padding: 9px 10px;
     border: 1px solid #cbd5e1;
@@ -368,6 +394,16 @@ SOYABON_WIDGETS_HTML = r"""
   }
   .sm-field-full, .sb-field-full {
     grid-column: 1 / -1;
+  }
+  .sb-note-box {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    font-size: 12px;
+    line-height: 1.45;
+    margin-bottom: 12px;
   }
   #sm-submit, #sb-submit {
     width: 100%;
@@ -425,13 +461,14 @@ SOYABON_WIDGETS_HTML = r"""
     line-height: 1.5;
     margin-bottom: 12px;
   }
-  .sm-warn {
+  .sm-warn, .sb-safe-box {
     padding: 9px 12px;
     border-radius: 10px;
     background: #fffbeb;
     border: 1px solid #fde68a;
     color: #92400e;
     font-size: 12.5px;
+    line-height: 1.45;
     margin-bottom: 12px;
   }
   .sm-data-grid, .sb-meta-grid {
@@ -537,6 +574,26 @@ SOYABON_WIDGETS_HTML = r"""
   .sm-pick-btn:hover {
     background: #059669;
   }
+  .sb-docs-box {
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+  }
+  .sb-docs-title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .sb-docs-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: #334155;
+    line-height: 1.5;
+  }
   .sb-claim-wrap {
     margin-top: 14px;
     padding: 12px;
@@ -552,7 +609,7 @@ SOYABON_WIDGETS_HTML = r"""
   }
   #sb-claim-text {
     width: 100%;
-    min-height: 115px;
+    min-height: 120px;
     padding: 10px;
     border: 1px solid #cbd5e1;
     border-radius: 10px;
@@ -625,9 +682,9 @@ SOYABON_WIDGETS_HTML = r"""
 </style>
 
 <div id="soyabon-fab-wrap">
-  <button id="sb-fab" type="button" aria-label="Bobur AI zarar baholash">
+  <button id="sb-fab" type="button" aria-label="Bobur AI zarar baholash va ariza">
     <span id="sb-fab-badge">B</span>
-    <span>Bobur AI — Zarar baholash</span>
+    <span>Bobur AI — Zarar va ariza</span>
   </button>
   <button id="sm-fab" type="button" aria-label="Malika AI sug‘urta maslahatchisi">
     <span id="sm-fab-badge">M</span>
@@ -635,7 +692,7 @@ SOYABON_WIDGETS_HTML = r"""
   </button>
 </div>
 
-<!-- MALIKA MODAL (KO'P TARMOQLI) -->
+<!-- MALIKA MODAL (KO'P TARMOQLI — 7 SUG'URTA TURI) -->
 <div id="sm-overlay" role="dialog" aria-modal="true" aria-labelledby="sm-modal-title">
   <div id="sm-modal">
     <div class="sm-header">
@@ -662,7 +719,7 @@ SOYABON_WIDGETS_HTML = r"""
     <label id="sm-dropzone" class="sm-dropzone" for="sm-file">
       <input id="sm-file" type="file" accept="image/jpeg,image/png,image/webp">
       <p id="sm-drop-title" class="sm-drop-title">Texpasport rasmini tanlang yoki kameradan oling</p>
-      <p id="sm-drop-sub" class="sm-drop-sub">JPG, PNG yoki WEBP (eng ko‘pi 5 MB)</p>
+      <p id="sm-drop-sub" class="sm-drop-sub">Majburiy · JPG, PNG yoki WEBP (eng ko‘pi 5 MB)</p>
       <img id="sm-preview" alt="Hujjat ko‘rinishi">
       <p id="sm-file-name"></p>
     </label>
@@ -878,7 +935,7 @@ SOYABON_WIDGETS_HTML = r"""
   </div>
 </div>
 
-<!-- BOBUR MODAL -->
+<!-- BOBUR MODAL (KO'P TARMOQLI — 6 YO'NALISH) -->
 <div id="sb-overlay" role="dialog" aria-modal="true" aria-labelledby="sb-modal-title">
   <div id="sb-modal">
     <div class="sb-header">
@@ -886,28 +943,189 @@ SOYABON_WIDGETS_HTML = r"""
         <div class="sb-avatar">B</div>
         <div>
           <h3 class="sb-title" id="sb-modal-title">Bobur — AI-Baholovchi</h3>
-          <p class="sb-subtitle">Shikastlangan mashina rasmini yuklang — smeta va tayyor ariza chiqaraman</p>
+          <p class="sb-subtitle">Sug‘urta hodisasini tanlang — smeta, hujjatlar va tayyor ariza chiqaraman</p>
         </div>
       </div>
       <button id="sb-close-btn" class="sb-close" type="button" aria-label="Yopish">&times;</button>
     </div>
 
-    <label class="sb-dropzone" for="sb-file">
+    <div class="sb-tabs" role="tablist" aria-label="Hodisa turlari">
+      <button class="sb-tab sb-active" type="button" data-ctype="avto">Avto (OSAGO/KASKO)</button>
+      <button class="sb-tab" type="button" data-ctype="mol_mulk">Mol-mulk</button>
+      <button class="sb-tab" type="button" data-ctype="sayohat">Sayohat</button>
+      <button class="sb-tab" type="button" data-ctype="baxtsiz_hodisa">Baxtsiz hodisa</button>
+      <button class="sb-tab" type="button" data-ctype="hayot">Hayot</button>
+      <button class="sb-tab" type="button" data-ctype="tibbiy">Tibbiy (DMS)</button>
+    </div>
+
+    <label id="sb-dropzone" class="sb-dropzone" for="sb-file">
       <input id="sb-file" type="file" accept="image/jpeg,image/png,image/webp">
-      <p class="sb-drop-title">Shikastlangan joy rasmini tanlang yoki kameradan oling</p>
-      <p class="sb-drop-sub">JPG, PNG yoki WEBP (eng ko‘pi 5 MB, yorug‘ va yaqin rasm)</p>
-      <img id="sb-preview" alt="Avtomobil shikasti ko‘rinishi">
+      <p id="sb-drop-title" class="sb-drop-title">Shikastlangan mashina rasmini tanlang yoki kameradan oling</p>
+      <p id="sb-drop-sub" class="sb-drop-sub">Majburiy · JPG, PNG yoki WEBP (eng ko‘pi 5 MB, yorug‘ va yaqin rasm)</p>
+      <img id="sb-preview" alt="Hodisa ko‘rinishi">
       <p id="sb-file-name"></p>
     </label>
 
-    <div class="sb-grid">
-      <div class="sb-field sb-field-full">
-        <label for="sb-model">Mashina rusumi va yili (ixtiyoriy — aniqroq narx uchun)</label>
-        <input id="sb-model" type="text" maxlength="100" placeholder="Masalan: Chevrolet Cobalt 2022">
+    <!-- AVTO -->
+    <div id="sb-sec-avto" class="sb-sec sb-sec-active">
+      <div class="sb-grid">
+        <div class="sb-field sb-field-full">
+          <label for="sb-model">Mashina rusumi va yili (ixtiyoriy — aniqroq narx uchun)</label>
+          <input id="sb-model" type="text" maxlength="100" placeholder="Masalan: Chevrolet Cobalt 2022">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-note">Hodisa haqida qisqa izoh (ixtiyoriy)</label>
+          <textarea id="sb-note" maxlength="500" placeholder="Masalan: chorrahada o‘ng bamper va fara urildi"></textarea>
+        </div>
       </div>
-      <div class="sb-field sb-field-full">
-        <label for="sb-note">Hodisa haqida qisqa izoh (ixtiyoriy)</label>
-        <textarea id="sb-note" maxlength="500" placeholder="Masalan: chorrahada o‘ng bamper va fara urildi"></textarea>
+    </div>
+
+    <!-- MOL-MULK -->
+    <div id="sb-sec-mol_mulk" class="sb-sec">
+      <div class="sb-grid">
+        <div class="sb-field">
+          <label for="sb-mm-type">Mulk turi</label>
+          <select id="sb-mm-type">
+            <option value="Kvartira" selected>Kvartira</option>
+            <option value="Hovli / uy-joy">Hovli / uy-joy</option>
+            <option value="Do'kon / ofis / ombor">Do‘kon / ofis / ombor</option>
+          </select>
+        </div>
+        <div class="sb-field">
+          <label for="sb-mm-event">Hodisa turi</label>
+          <select id="sb-mm-event">
+            <option value="Suv bosishi" selected>Suv bosishi (quvur / qo‘shni)</option>
+            <option value="Yong'in yoki tutun">Yong‘in / tutun / qisqa tutashuv</option>
+            <option value="Oyna yoki eshik sinishi">Oyna / eshik sinishi</option>
+            <option value="O'g'irlik yoki vandalizm">O‘g‘irlik / buzib kirish</option>
+            <option value="Tabiiy ofat (shamol, do'l)">Tabiiy ofat (shamol, do‘l)</option>
+          </select>
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-mm-date">Hodisa sanasi (ixtiyoriy)</label>
+          <input id="sb-mm-date" type="text" maxlength="50" placeholder="Masalan: 26.12.2026">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-mm-note">Zarar tavsifi</label>
+          <textarea id="sb-mm-note" maxlength="600" placeholder="Masalan: oshxonada quvur yorilib, ship bo‘yog‘i va 15 m² laminat shikastlandi"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAYOHAT -->
+    <div id="sb-sec-sayohat" class="sb-sec">
+      <div class="sb-grid">
+        <div class="sb-field">
+          <label for="sb-trv-event">Hodisa turi</label>
+          <select id="sb-trv-event">
+            <option value="Bagaj shikastlanishi" selected>Bagaj shikastlanishi</option>
+            <option value="Bagaj yo'qolishi yoki kechikishi">Bagaj yo‘qolishi / kechikishi</option>
+            <option value="Reys kechikishi / bekor qilinishi">Reys kechikishi / bekor qilinishi</option>
+            <option value="Xorijdagi tibbiy xarajat">Xorijdagi tibbiy xarajat (chek)</option>
+            <option value="Boshqa sayohat hodisasi">Boshqa hodisa</option>
+          </select>
+        </div>
+        <div class="sb-field">
+          <label for="sb-trv-dest">Davlat / shahar</label>
+          <input id="sb-trv-dest" type="text" maxlength="80" placeholder="Masalan: Istanbul, Turkiya">
+        </div>
+        <div class="sb-field">
+          <label for="sb-trv-sum">Taxminiy zarar / xarajat (ixtiyoriy)</label>
+          <input id="sb-trv-sum" type="text" maxlength="60" placeholder="Masalan: 150 USD yoki 1 800 000 so‘m">
+        </div>
+        <div class="sb-field">
+          <label for="sb-trv-date">Hodisa sanasi (ixtiyoriy)</label>
+          <input id="sb-trv-date" type="text" maxlength="50" placeholder="Masalan: 26.12.2026">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-trv-note">Hodisa tafsiloti</label>
+          <textarea id="sb-trv-note" maxlength="600" placeholder="Masalan: aeroportdan olganda chemodan g‘ildiragi va korpusi singan ekan"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- BAXTSIZ HODISA -->
+    <div id="sb-sec-baxtsiz_hodisa" class="sb-sec">
+      <div class="sb-note-box">Eslatma: Bobur tibbiy tashxis qo‘ymaydi — faqat sug‘urta kompaniyasiga topshirish uchun hujjatlar ro‘yxati va rasmiy ariza matnini tayyorlaydi.</div>
+      <div class="sb-grid">
+        <div class="sb-field">
+          <label for="sb-bh-event">Hodisa toifasi</label>
+          <select id="sb-bh-event">
+            <option value="Maishiy hodisa" selected>Maishiy hodisa</option>
+            <option value="Sport / mashg'ulot">Sport / mashg‘ulot</option>
+            <option value="Ish vaqtidagi hodisa">Ish vaqtidagi hodisa</option>
+            <option value="Transport hodisasi">Yo‘l-transport hodisasi</option>
+          </select>
+        </div>
+        <div class="sb-field">
+          <label for="sb-bh-date">Hodisa sanasi (ixtiyoriy)</label>
+          <input id="sb-bh-date" type="text" maxlength="50" placeholder="Masalan: 26.12.2026">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-bh-note">Qisqa ma’muriy izoh (tashxis/maxfiy ma’lumotsiz)</label>
+          <textarea id="sb-bh-note" maxlength="600" placeholder="Masalan: sport mashg‘ulotida jarohat yuz berdi, shifoxonaga murojaat qilindi"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- HAYOT -->
+    <div id="sb-sec-hayot" class="sb-sec">
+      <div class="sb-note-box">Hayot sug‘urtasi murojaatlari hujjat asosida ko‘rib chiqiladi. Maxfiylik uchun bu bo‘limda hujjat rasmi yuklanmaydi.</div>
+      <div class="sb-grid">
+        <div class="sb-field">
+          <label for="sb-life-event">Murojaat turi</label>
+          <select id="sb-life-event">
+            <option value="Shartnoma muddati tugashi" selected>Shartnoma muddati tugashi (to‘lov olish)</option>
+            <option value="Qisman mablag' yechish">Qisman mablag‘ olish</option>
+            <option value="Sug'urta hodisasi bo'yicha to'lov">Sug‘urta hodisasi bo‘yicha to‘lov</option>
+            <option value="Shartnoma shartlarini o'zgartirish">Shartnoma shartlarini o‘zgartirish</option>
+          </select>
+        </div>
+        <div class="sb-field">
+          <label for="sb-life-sum">Kutilayotgan summa (ixtiyoriy)</label>
+          <input id="sb-life-sum" type="text" maxlength="60" placeholder="Masalan: 15 000 000 so‘m">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-life-date">Murojaat / muddat sanasi (ixtiyoriy)</label>
+          <input id="sb-life-date" type="text" maxlength="50" placeholder="Masalan: 26.12.2026">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-life-note">Qo‘shimcha izoh</label>
+          <textarea id="sb-life-note" maxlength="600" placeholder="Masalan: 5 yillik jamg‘arma shartnomasi yakunlandi, to‘lov tartibini so‘rayman"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- TIBBIY (DMS) -->
+    <div id="sb-sec-tibbiy" class="sb-sec">
+      <div class="sb-note-box">Eslatma: Demo testda faqat namuna chek rasmini yuklang. Bobur tibbiy tashxis qo‘ymaydi, faqat xarajatni qoplash arizasini tayyorlaydi.</div>
+      <div class="sb-grid">
+        <div class="sb-field">
+          <label for="sb-dms-event">Xizmat turi</label>
+          <select id="sb-dms-event">
+            <option value="Shifokor ko'rigi" selected>Shifokor ko‘rigi</option>
+            <option value="Laboratoriya / tahlil">Laboratoriya / tahlil</option>
+            <option value="Stomatologiya">Stomatologiya</option>
+            <option value="Statsionar xizmat">Statsionar xizmat</option>
+            <option value="Dori-darmon xarajati">Dori-darmon xarajati</option>
+          </select>
+        </div>
+        <div class="sb-field">
+          <label for="sb-dms-sum">To‘langan summa (so‘m, ixtiyoriy)</label>
+          <input id="sb-dms-sum" type="text" maxlength="60" placeholder="Masalan: 450 000 so‘m">
+        </div>
+        <div class="sb-field">
+          <label for="sb-dms-clinic">Klinika / dorixona nomi</label>
+          <input id="sb-dms-clinic" type="text" maxlength="100" placeholder="Masalan: Medion klinikasi">
+        </div>
+        <div class="sb-field">
+          <label for="sb-dms-date">Xizmat sanasi (ixtiyoriy)</label>
+          <input id="sb-dms-date" type="text" maxlength="50" placeholder="Masalan: 26.12.2026">
+        </div>
+        <div class="sb-field sb-field-full">
+          <label for="sb-dms-note">Qo‘shimcha izoh (ixtiyoriy)</label>
+          <textarea id="sb-dms-note" maxlength="600" placeholder="Masalan: DMS dasturi bo‘yicha chek asosida xarajatni qoplashni so‘rayman"></textarea>
+        </div>
       </div>
     </div>
 
@@ -937,7 +1155,6 @@ SOYABON_WIDGETS_HTML = r"""
   var resultEl = document.getElementById("sm-result");
   var toastEl = document.getElementById("sm-toast");
   var activeType = "osago";
-  var lastOsagoResponse = null;
 
   var UPLOAD_META = {
     osago: {
@@ -1094,24 +1311,24 @@ SOYABON_WIDGETS_HTML = r"""
   });
 
   function fillLeadSummary(summary, ownerName, labelText) {
+    var safeSummary = summary.length > 950 ? summary.slice(0, 947) + "..." : summary;
     var noteField = findOutsideField("textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]");
     var nameField = findOutsideField("input[name*='name' i], input[placeholder*='ism' i]");
 
     closeModal();
     if (noteField) {
-      noteField.value = summary;
+      noteField.value = safeSummary;
       if (nameField && !nameField.value && ownerName) {
         nameField.value = ownerName;
       }
       noteField.scrollIntoView({ behavior: "smooth", block: "center" });
       showToast(labelText + " — ariza formasiga kiritildi!");
     } else {
-      copyFallback(summary, labelText + " — ariza matni nusxalandi!");
+      copyFallback(safeSummary, labelText + " — ariza matni nusxalandi!");
     }
   }
 
   function renderOsagoResult(data) {
-    lastOsagoResponse = data;
     var tp = data.texpasport || {};
     var osago = data.osago || null;
     var html = "";
@@ -1366,15 +1583,37 @@ SOYABON_WIDGETS_HTML = r"""
   var fab = document.getElementById("sb-fab");
   var overlay = document.getElementById("sb-overlay");
   var closeBtn = document.getElementById("sb-close-btn");
+  var tabBtns = document.querySelectorAll(".sb-tab");
+  var dropzone = document.getElementById("sb-dropzone");
+  var dropTitle = document.getElementById("sb-drop-title");
+  var dropSub = document.getElementById("sb-drop-sub");
   var fileInput = document.getElementById("sb-file");
   var previewImg = document.getElementById("sb-preview");
   var fileNameEl = document.getElementById("sb-file-name");
-  var modelEl = document.getElementById("sb-model");
-  var noteEl = document.getElementById("sb-note");
   var submitBtn = document.getElementById("sb-submit");
   var errorEl = document.getElementById("sb-error");
   var resultEl = document.getElementById("sb-result");
   var toastEl = document.getElementById("sb-toast");
+  var activeClaimType = "avto";
+
+  var UPLOAD_META = {
+    avto: {
+      title: "Shikastlangan mashina rasmini tanlang yoki kameradan oling",
+      sub: "Majburiy · JPG, PNG yoki WEBP (eng ko'pi 5 MB, yorug' va yaqin rasm)"
+    },
+    mol_mulk: {
+      title: "Ixtiyoriy: zarar ko'rgan joy yoki jihoz rasmi",
+      sub: "Rasm yuklasangiz shikastni aniqlab smeta tuzaman (5 MB gacha)"
+    },
+    sayohat: {
+      title: "Ixtiyoriy: shikastlangan bagaj, reys kechikishi skrinshoti yoki chek",
+      sub: "Maxfiylik uchun demo testda faqat namuna rasm yuklang (5 MB gacha)"
+    },
+    tibbiy: {
+      title: "Ixtiyoriy: klinika to'lov cheki rasmi (demo namuna)",
+      sub: "Shaxsiy tashxis emas — faqat summa va xizmatni o'qish uchun (5 MB gacha)"
+    }
+  };
 
   var SEVERITY_LABELS = {
     yengil: "Yengil shikast",
@@ -1383,11 +1622,22 @@ SOYABON_WIDGETS_HTML = r"""
     yoq: "Shikast aniqlanmadi"
   };
 
+  var UNIVERSAL_STATUS_LABELS = {
+    yengil: "Yengil holat",
+    orta: "O'rta daraja",
+    ogir: "Jiddiy holat",
+    hujjat_asosida: "Hujjat asosida ko'rib chiqiladi",
+    noaniq: "Qo'shimcha ko'rik zarur"
+  };
+
   var ACTION_LABELS = {
     polirovka: "Polirovka",
     tamirlash_va_kraska: "Ta'mirlash va bo'yash",
     almashtirish: "Almashtirish",
-    tekshirish: "Usta ko'rigi"
+    tekshirish: "Ko'rik / tekshiruv",
+    tozalash_quritish: "Tozalash va quritish",
+    tamirlash: "Ta'mirlash",
+    kompensatsiya: "Xarajat qoplamasi"
   };
 
   function esc(val) {
@@ -1409,6 +1659,11 @@ SOYABON_WIDGETS_HTML = r"""
     if (a === b) return formatSom(a);
     return String(a).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " – " +
       String(b).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+  }
+
+  function strVal(id, fallback) {
+    var el = document.getElementById(id);
+    return el ? el.value.trim() : fallback;
   }
 
   function showToast(msg) {
@@ -1447,6 +1702,50 @@ SOYABON_WIDGETS_HTML = r"""
     errorEl.textContent = "";
     errorEl.style.display = "none";
   }
+
+  function defaultBtnText() {
+    return activeClaimType === "avto"
+      ? "Bobur bilan baholash"
+      : "Bobur bilan tahlil va ariza tayyorlash";
+  }
+
+  function resetUploadAndResult() {
+    fileInput.value = "";
+    previewImg.style.display = "none";
+    previewImg.removeAttribute("src");
+    fileNameEl.style.display = "none";
+    fileNameEl.textContent = "";
+    clearError();
+    resultEl.style.display = "none";
+    resultEl.innerHTML = "";
+    submitBtn.textContent = defaultBtnText();
+  }
+
+  function switchClaimType(ctype) {
+    activeClaimType = ctype;
+    tabBtns.forEach(function (btn) {
+      btn.classList.toggle("sb-active", btn.getAttribute("data-ctype") === ctype);
+    });
+    var secs = document.querySelectorAll(".sb-sec");
+    secs.forEach(function (sec) {
+      sec.classList.toggle("sb-sec-active", sec.id === "sb-sec-" + ctype);
+    });
+    var meta = UPLOAD_META[ctype];
+    if (meta) {
+      dropzone.style.display = "block";
+      dropTitle.textContent = meta.title;
+      dropSub.textContent = meta.sub;
+    } else {
+      dropzone.style.display = "none";
+    }
+    resetUploadAndResult();
+  }
+
+  tabBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchClaimType(btn.getAttribute("data-ctype"));
+    });
+  });
 
   fab.addEventListener("click", openModal);
   closeBtn.addEventListener("click", closeModal);
@@ -1501,33 +1800,42 @@ SOYABON_WIDGETS_HTML = r"""
     }
   }
 
-  function fillLeadFormWithClaim(data) {
-    var t = data.tahlil || {};
-    var parts = t.shikastlangan_qismlar || [];
-    var partNames = [];
-    for (var i = 0; i < parts.length; i++) {
-      if (parts[i].qism_nomi) partNames.push(parts[i].qism_nomi);
-    }
-    var summary =
-      "ZARAR ARIZASI (Bobur AI)" +
-      (t.aniqlangan_avto ? " | Avto: " + t.aniqlangan_avto : "") +
-      " | Daraja: " + (SEVERITY_LABELS[t.umumiy_shikast_darajasi] || t.umumiy_shikast_darajasi) +
-      (partNames.length ? " | Qismlar: " + partNames.join(", ") : "") +
-      (data.jami_max_som > 0 ? " | Taxminiy smeta: " + formatRange(data.jami_min_som, data.jami_max_som) : "");
-
+  function pushSummaryToLeadForm(summary) {
+    var safeSummary = summary.length > 950 ? summary.slice(0, 947) + "..." : summary;
     var noteField = findOutsideField("textarea, input[name*='note' i], input[placeholder*='izoh' i], input[placeholder*='texpasport' i]");
-
     closeModal();
     if (noteField) {
-      noteField.value = summary;
+      noteField.value = safeSummary;
       noteField.scrollIntoView({ behavior: "smooth", block: "center" });
       showToast("Bobur xulosasi ariza formasiga kiritildi!");
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(safeSummary).then(function () {
+        showToast("Xulosa nusxalandi — ariza matnidan foydalaning.");
+      }).catch(function () {
+        showToast("Xulosa tayyor — ariza matnini nusxalab oling.");
+      });
     } else {
       showToast("Xulosa tayyor — ariza matnini nusxalab oling.");
     }
   }
 
-  function renderResult(data) {
+  function bindClaimActions(summaryBuilder) {
+    var copyBtn = document.getElementById("sb-copy-btn");
+    var fillBtn = document.getElementById("sb-fill-btn");
+    var claimTextarea = document.getElementById("sb-claim-text");
+    if (copyBtn && claimTextarea) {
+      copyBtn.addEventListener("click", function () {
+        copyClaimText(claimTextarea);
+      });
+    }
+    if (fillBtn) {
+      fillBtn.addEventListener("click", function () {
+        pushSummaryToLeadForm(summaryBuilder());
+      });
+    }
+  }
+
+  function renderAvtoResult(data) {
     var t = data.tahlil || {};
     var parts = t.shikastlangan_qismlar || [];
     var html = "";
@@ -1554,21 +1862,19 @@ SOYABON_WIDGETS_HTML = r"""
         '</div>';
       }
 
-      if (parts.length > 0) {
-        for (var i = 0; i < parts.length; i++) {
-          var p = parts[i];
-          var actionLabel = ACTION_LABELS[p.tavsiya_ish] || p.tavsiya_ish;
-          html += '<div class="sb-part">' +
-            '<div>' +
-              '<div class="sb-part-name">' + esc(p.qism_nomi) + '</div>' +
-              '<div class="sb-part-meta">' + esc(p.shikast_turi) + '</div>' +
-              '<span class="sb-part-action">' + esc(actionLabel) + '</span>' +
-            '</div>' +
-            '<div class="sb-part-right">' +
-              '<div class="sb-part-price">' + esc(formatRange(p.taxminiy_narx_min_som, p.taxminiy_narx_max_som)) + '</div>' +
-            '</div>' +
-          '</div>';
-        }
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        var actionLabel = ACTION_LABELS[p.tavsiya_ish] || p.tavsiya_ish;
+        html += '<div class="sb-part">' +
+          '<div>' +
+            '<div class="sb-part-name">' + esc(p.qism_nomi) + '</div>' +
+            '<div class="sb-part-meta">' + esc(p.shikast_turi) + '</div>' +
+            '<span class="sb-part-action">' + esc(actionLabel) + '</span>' +
+          '</div>' +
+          '<div class="sb-part-right">' +
+            '<div class="sb-part-price">' + esc(formatRange(p.taxminiy_narx_min_som, p.taxminiy_narx_max_som)) + '</div>' +
+          '</div>' +
+        '</div>';
       }
 
       if (t.tayyor_ariza_matni) {
@@ -1586,19 +1892,112 @@ SOYABON_WIDGETS_HTML = r"""
     resultEl.innerHTML = html;
     resultEl.style.display = "block";
 
-    var copyBtn = document.getElementById("sb-copy-btn");
-    var fillBtn = document.getElementById("sb-fill-btn");
-    var claimTextarea = document.getElementById("sb-claim-text");
-    if (copyBtn && claimTextarea) {
-      copyBtn.addEventListener("click", function () {
-        copyClaimText(claimTextarea);
-      });
+    bindClaimActions(function () {
+      var partNames = [];
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].qism_nomi) partNames.push(parts[i].qism_nomi);
+      }
+      return "ZARAR ARIZASI (Avto | Bobur AI)" +
+        (t.aniqlangan_avto ? " | Avto: " + t.aniqlangan_avto : "") +
+        " | Daraja: " + (SEVERITY_LABELS[t.umumiy_shikast_darajasi] || t.umumiy_shikast_darajasi) +
+        (partNames.length ? " | Qismlar: " + partNames.join(", ") : "") +
+        (data.jami_max_som > 0 ? " | Taxminiy smeta: " + formatRange(data.jami_min_som, data.jami_max_som) : "");
+    });
+  }
+
+  function renderUniversalClaimResult(data) {
+    var t = data.tahlil || {};
+    var items = t.zarar_royxati || [];
+    var docs = t.kerakli_hujjatlar || [];
+    var html = "";
+
+    html += '<div class="sb-bubble"><strong>Bobur:</strong> ' + esc(t.bobur_xabari || "Tahlil tugadi.") + "</div>";
+
+    if (data.success) {
+      if (t.xavfsizlik_maslahati) {
+        html += '<div class="sb-safe-box"><strong>Muhim eslatma:</strong> ' + esc(t.xavfsizlik_maslahati) + "</div>";
+      }
+
+      html += '<div class="sb-meta-grid">' +
+        '<div class="sb-meta-item"><div class="sb-meta-label">Sug‘urta turi</div><div class="sb-meta-value">' + esc(data.sugurta_nomi || "—") + '</div></div>' +
+        '<div class="sb-meta-item"><div class="sb-meta-label">Holat</div><div class="sb-meta-value">' + esc(UNIVERSAL_STATUS_LABELS[t.umumiy_holat] || t.umumiy_holat) + '</div></div>' +
+        '<div class="sb-meta-item sm-field-full" style="grid-column:1/-1"><div class="sb-meta-label">Tekshiruv izohi</div><div class="sb-meta-value">' + esc(t.rasm_tekshiruvi || "—") + '</div></div>' +
+      '</div>';
+
+      if (data.jami_max_som > 0) {
+        var boxLabel = data.claim_type === "tibbiy"
+          ? "Qoplash uchun ko'rsatilgan summa"
+          : "Taxminiy zarar / ta’mirlash smetasi";
+        html += '<div class="sb-price-box">' +
+          '<div class="sb-price-label">' + esc(boxLabel) + '</div>' +
+          '<div class="sb-price-num">' + esc(formatRange(data.jami_min_som, data.jami_max_som)) + '</div>' +
+          '<div class="sb-price-note">' + esc(data.smeta_eslatma || "") + '</div>' +
+        '</div>';
+      } else if (t.aniqlangan_summa_som && t.aniqlangan_summa_som > 0) {
+        html += '<div class="sb-price-box">' +
+          '<div class="sb-price-label">Ko‘rsatilgan / chekdagi summa</div>' +
+          '<div class="sb-price-num">' + esc(formatSom(t.aniqlangan_summa_som)) + '</div>' +
+          '<div class="sb-price-note">' + esc(data.smeta_eslatma || "") + '</div>' +
+        '</div>';
+      }
+
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var actionLabel = ACTION_LABELS[it.tavsiya_ish] || it.tavsiya_ish;
+        var priceText = it.taxminiy_narx_max_som > 0
+          ? formatRange(it.taxminiy_narx_min_som, it.taxminiy_narx_max_som)
+          : "Ekspert baholaydi";
+        html += '<div class="sb-part">' +
+          '<div>' +
+            '<div class="sb-part-name">' + esc(it.element_nomi) + '</div>' +
+            '<div class="sb-part-meta">' + esc(it.zarar_turi) + '</div>' +
+            '<span class="sb-part-action">' + esc(actionLabel) + '</span>' +
+          '</div>' +
+          '<div class="sb-part-right">' +
+            '<div class="sb-part-price">' + esc(priceText) + '</div>' +
+          '</div>' +
+        '</div>';
+      }
+
+      if (docs.length > 0) {
+        html += '<div class="sb-docs-box"><p class="sb-docs-title">Talab qilinishi mumkin bo‘lgan hujjatlar:</p><ul class="sb-docs-list">';
+        for (var d = 0; d < docs.length; d++) {
+          html += '<li>' + esc(docs[d]) + '</li>';
+        }
+        html += '</ul></div>';
+      }
+
+      if (t.tayyor_ariza_matni) {
+        html += '<div class="sb-claim-wrap">' +
+          '<p class="sb-claim-title">Sug‘urta kompaniyasi uchun tayyor ariza matni</p>' +
+          '<textarea id="sb-claim-text" readonly>' + esc(t.tayyor_ariza_matni) + '</textarea>' +
+          '<div class="sb-claim-actions">' +
+            '<button id="sb-copy-btn" class="sb-btn-secondary" type="button">Arizani nusxalash</button>' +
+            '<button id="sb-fill-btn" class="sb-btn-primary" type="button">Ariza formasiga kiritish</button>' +
+          '</div>' +
+        '</div>';
+      }
     }
-    if (fillBtn) {
-      fillBtn.addEventListener("click", function () {
-        fillLeadFormWithClaim(data);
-      });
-    }
+
+    resultEl.innerHTML = html;
+    resultEl.style.display = "block";
+
+    bindClaimActions(function () {
+      var names = [];
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].element_nomi) names.push(items[i].element_nomi);
+      }
+      var sumPart = "";
+      if (data.jami_max_som > 0) {
+        sumPart = " | Summa/smeta: " + formatRange(data.jami_min_som, data.jami_max_som);
+      } else if (t.aniqlangan_summa_som && t.aniqlangan_summa_som > 0) {
+        sumPart = " | Summa: " + formatSom(t.aniqlangan_summa_som);
+      }
+      return "SUG'URTA MUROJAATI (" + (data.sugurta_nomi || data.claim_type) + " | Bobur AI)" +
+        " | Holat: " + (UNIVERSAL_STATUS_LABELS[t.umumiy_holat] || t.umumiy_holat) +
+        (names.length ? " | Bandlar: " + names.join(", ") : "") +
+        sumPart;
+    });
   }
 
   submitBtn.addEventListener("click", async function () {
@@ -1607,47 +2006,113 @@ SOYABON_WIDGETS_HTML = r"""
     resultEl.innerHTML = "";
 
     var file = fileInput.files && fileInput.files[0];
-    if (!file) {
-      showError("Avval shikastlangan mashina rasmini tanlang.");
+
+    if (activeClaimType === "avto") {
+      if (!file) {
+        showError("Avto zararini baholash uchun avval shikastlangan mashina rasmini tanlang.");
+        return;
+      }
+      var avtoFd = new FormData();
+      avtoFd.append("file", file);
+      var m = strVal("sb-model", "");
+      var n = strVal("sb-note", "");
+      if (m) avtoFd.append("avto_model", m);
+      if (n) avtoFd.append("hodisa_izohi", n);
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Bobur avto zararini tahlil qilmoqda...";
+      try {
+        var aRes = await fetch("/api/bobur/damage-estimate", { method: "POST", body: avtoFd });
+        var aCt = aRes.headers.get("content-type") || "";
+        var aData = aCt.indexOf("application/json") !== -1
+          ? await aRes.json()
+          : { detail: "Server kutilmagan javob qaytardi (" + aRes.status + ")." };
+        if (!aRes.ok) {
+          showError(typeof aData.detail === "string" ? aData.detail : "Xatolik yuz berdi (" + aRes.status + ").");
+          return;
+        }
+        renderAvtoResult(aData);
+      } catch (err) {
+        showError("Server bilan aloqa uzildi. Internetni tekshirib qayta urinib ko'ring.");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = defaultBtnText();
+      }
       return;
     }
 
-    var formData = new FormData();
-    formData.append("file", file);
-    if (modelEl.value.trim()) {
-      formData.append("avto_model", modelEl.value.trim());
+    var fd = new FormData();
+    fd.append("claim_type", activeClaimType);
+    if (file && UPLOAD_META[activeClaimType]) {
+      fd.append("file", file);
     }
-    if (noteEl.value.trim()) {
-      formData.append("hodisa_izohi", noteEl.value.trim());
+
+    var hodisaTuri = "";
+    var obekt = "";
+    var sana = "";
+    var summa = "";
+    var izoh = "";
+
+    if (activeClaimType === "mol_mulk") {
+      obekt = strVal("sb-mm-type", "");
+      hodisaTuri = strVal("sb-mm-event", "");
+      sana = strVal("sb-mm-date", "");
+      izoh = strVal("sb-mm-note", "");
+    } else if (activeClaimType === "sayohat") {
+      hodisaTuri = strVal("sb-trv-event", "");
+      obekt = strVal("sb-trv-dest", "");
+      summa = strVal("sb-trv-sum", "");
+      sana = strVal("sb-trv-date", "");
+      izoh = strVal("sb-trv-note", "");
+    } else if (activeClaimType === "baxtsiz_hodisa") {
+      hodisaTuri = strVal("sb-bh-event", "");
+      sana = strVal("sb-bh-date", "");
+      izoh = strVal("sb-bh-note", "");
+    } else if (activeClaimType === "hayot") {
+      hodisaTuri = strVal("sb-life-event", "");
+      summa = strVal("sb-life-sum", "");
+      sana = strVal("sb-life-date", "");
+      izoh = strVal("sb-life-note", "");
+    } else if (activeClaimType === "tibbiy") {
+      hodisaTuri = strVal("sb-dms-event", "");
+      obekt = strVal("sb-dms-clinic", "");
+      summa = strVal("sb-dms-sum", "");
+      sana = strVal("sb-dms-date", "");
+      izoh = strVal("sb-dms-note", "");
     }
+
+    if (!file && !izoh && !obekt && !summa) {
+      showError("Iltimos, hodisa tafsilotini yozing yoki tegishli rasm yuklang.");
+      return;
+    }
+
+    if (hodisaTuri) fd.append("hodisa_turi", hodisaTuri);
+    if (obekt) fd.append("obekt_yoki_joy", obekt);
+    if (sana) fd.append("hodisa_sanasi", sana);
+    if (summa) fd.append("taxminiy_summa", summa);
+    if (izoh) fd.append("hodisa_izohi", izoh);
 
     submitBtn.disabled = true;
-    submitBtn.textContent = "Bobur zararni tahlil qilmoqda...";
+    submitBtn.textContent = file && UPLOAD_META[activeClaimType]
+      ? "Bobur rasm va tafsilotni tahlil qilmoqda..."
+      : "Bobur ariza va hujjatlarni tayyorlamoqda...";
 
     try {
-      var res = await fetch("/api/bobur/damage-estimate", {
-        method: "POST",
-        body: formData
-      });
-      var contentType = res.headers.get("content-type") || "";
-      var data = contentType.indexOf("application/json") !== -1
+      var res = await fetch("/api/bobur/universal-claim", { method: "POST", body: fd });
+      var ct = res.headers.get("content-type") || "";
+      var data = ct.indexOf("application/json") !== -1
         ? await res.json()
         : { detail: "Server kutilmagan javob qaytardi (" + res.status + ")." };
-
       if (!res.ok) {
-        var errMsg = typeof data.detail === "string"
-          ? data.detail
-          : "Xatolik yuz berdi (" + res.status + ").";
-        showError(errMsg);
+        showError(typeof data.detail === "string" ? data.detail : "Xatolik yuz berdi (" + res.status + ").");
         return;
       }
-
-      renderResult(data);
+      renderUniversalClaimResult(data);
     } catch (err) {
       showError("Server bilan aloqa uzildi. Internetni tekshirib qayta urinib ko'ring.");
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Bobur bilan baholash";
+      submitBtn.textContent = defaultBtnText();
     }
   });
 })();
@@ -1925,6 +2390,7 @@ def calculate_osago_2026(
 
 def build_demo_offers(base_price: int, coverage_text: str, perks: list[str]) -> list[UniversalPartnerOffer]:
     round_step = 10_000 if base_price >= 500_000 else 5_000
+
     def rnd(mult: float) -> int:
         return max(round_step, round((base_price * mult) / round_step) * round_step)
 
@@ -2186,7 +2652,6 @@ def calculate_universal_quote(
             cov_text,
             ["Uzoq muddatli jamg'arma va himoya (demo)", "Oylik / choraklik to'lov moslashuvi (demo)", "Shaxsiy maslahatchi ko'rigi (demo)"],
         )
-        # Hayot sug'urtasida oylik badal asosiy ko'rsatkich bo'lgani uchun takliflar ham oylik badal ko'rinishida teng qolinadi
         for off in offers:
             off.narx_som = monthly
         return UniversalQuoteResponse(
@@ -2249,7 +2714,7 @@ def calculate_universal_quote(
 
 
 # ==========================================================
-# BOBUR (AI-BAHOLOVCHI) SXEMALARI VA FUNKSIYALARI
+# BOBUR (AVTO + KO'P TARMOQLI ZARAR VA ARIZA) SXEMALARI
 # ==========================================================
 class DamagedPart(BaseModel):
     qism_nomi: str = Field(description="Shikastlangan qism nomi, masalan: Old bamper")
@@ -2287,6 +2752,52 @@ class DamageEstimateData(BaseModel):
 class BoburEstimateResponse(BaseModel):
     success: bool
     tahlil: DamageEstimateData
+    jami_min_som: int = 0
+    jami_max_som: int = 0
+    smeta_eslatma: str = ""
+
+
+class UniversalClaimItem(BaseModel):
+    element_nomi: str = Field(description="Zarar ko'rgan element yoki xarajat bandi")
+    zarar_turi: str = Field(description="Zarar yoki holat tavsifi")
+    tavsiya_ish: Literal["tozalash_quritish", "tamirlash", "almashtirish", "kompensatsiya", "tekshirish"] = Field(
+        default="tekshirish"
+    )
+    taxminiy_narx_min_som: int = Field(default=0, description="Minimal taxminiy summa (so'mda)")
+    taxminiy_narx_max_som: int = Field(default=0, description="Maksimal taxminiy summa (so'mda)")
+
+
+class UniversalClaimData(BaseModel):
+    rasm_tegishlimi: bool = Field(
+        default=True, description="Rasm yuklangan bo'lsa, u hodisaga aloqadormi?"
+    )
+    umumiy_holat: Literal["yengil", "orta", "ogir", "hujjat_asosida", "noaniq"] = Field(
+        default="hujjat_asosida"
+    )
+    rasm_tekshiruvi: str = Field(
+        description="Rasm sifati yoki matn asosidagi tekshiruv izohi"
+    )
+    aniqlangan_summa_som: Optional[int] = Field(
+        default=None, description="Chek/izohda aniq ko'rsatilgan summa so'mda (bo'lmasa null)"
+    )
+    xavfsizlik_maslahati: str = Field(
+        default="", description="Zarur bo'lsa xavfsizlik yoki tezkor harakat eslatmasi"
+    )
+    zarar_royxati: list[UniversalClaimItem] = Field(default_factory=list)
+    kerakli_hujjatlar: list[str] = Field(default_factory=list)
+    tayyor_ariza_matni: str = Field(
+        description="Sug'urta kompaniyasiga yuborishga tayyor rasmiy-sodda ariza matni"
+    )
+    bobur_xabari: str = Field(
+        description="Mijozga o'zbek tilida samimiy va aniq 1-2 jumlalik xulosa"
+    )
+
+
+class BoburUniversalResponse(BaseModel):
+    success: bool
+    claim_type: str
+    sugurta_nomi: str
+    tahlil: UniversalClaimData
     jami_min_som: int = 0
     jami_max_som: int = 0
     smeta_eslatma: str = ""
@@ -2330,7 +2841,7 @@ async def generate_content_with_fallback(
                     return response.text
                 raise HTTPException(
                     status_code=502,
-                    detail=f"AI ({m}) rasmdan bo'sh javob qaytardi. Yorug'roq rasm yuklang.",
+                    detail=f"AI ({m}) dan bo'sh javob qaytdi. Iltimos qayta urinib ko'ring.",
                 )
             except HTTPException:
                 raise
@@ -2349,7 +2860,7 @@ async def generate_content_with_fallback(
             except Exception as exc:
                 raise HTTPException(
                     status_code=500,
-                    detail=f"Rasmni tahlil qilishda kutilmagan xatolik ({m}): {str(exc)}",
+                    detail=f"Tahlil qilishda kutilmagan xatolik ({m}): {str(exc)}",
                 )
 
     tried = ", ".join(unique_models)
@@ -2603,6 +3114,129 @@ async def bobur_damage_estimate(
 
     return BoburEstimateResponse(
         success=True,
+        tahlil=tahlil,
+        jami_min_som=jami_min,
+        jami_max_som=jami_max,
+        smeta_eslatma=eslatma,
+    )
+
+
+@app.post("/api/bobur/universal-claim", response_model=BoburUniversalResponse, tags=["Bobur AI-Baholovchi"])
+async def bobur_universal_claim(
+    claim_type: str = Form(..., description="mol_mulk, sayohat, baxtsiz_hodisa, hayot, tibbiy"),
+    hodisa_turi: Optional[str] = Form(None),
+    obekt_yoki_joy: Optional[str] = Form(None),
+    hodisa_sanasi: Optional[str] = Form(None),
+    taxminiy_summa: Optional[str] = Form(None),
+    hodisa_izohi: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
+):
+    kind = (claim_type or "").strip().lower()
+    if kind not in ("mol_mulk", "sayohat", "baxtsiz_hodisa", "hayot", "tibbiy"):
+        raise HTTPException(
+            status_code=400,
+            detail="Noto'g'ri hodisa turi. Avto uchun /api/bobur/damage-estimate dan foydalaning.",
+        )
+
+    has_image = bool(file and file.filename and kind in ("mol_mulk", "sayohat", "tibbiy"))
+    image_bytes = b""
+    mime_type = ""
+
+    if has_image and file:
+        mime_type = (file.content_type or "").lower()
+        if mime_type == "image/jpg":
+            mime_type = "image/jpeg"
+        if mime_type not in ALLOWED_MIME_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail="Faqat JPG, PNG yoki WEBP formatidagi rasmni yuklang.",
+            )
+        image_bytes = await file.read()
+        if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm yuklang.",
+            )
+        if not image_bytes:
+            has_image = False
+
+    if not has_image and not any(
+        val and val.strip() for val in (hodisa_izohi, obekt_yoki_joy, taxminiy_summa)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Iltimos, hodisa tafsilotini yozing yoki tegishli rasm yuklang.",
+        )
+
+    sugurta_nomi = INSURANCE_LABELS[kind]
+    lines = [
+        f"Sug'urta turi: {sugurta_nomi} ({kind})",
+        f"Rasm yuklanganmi: {'ha' if has_image else 'yoq'}",
+    ]
+    if hodisa_turi and hodisa_turi.strip():
+        lines.append(f"Hodisa/murojaat turi: {hodisa_turi.strip()}")
+    if obekt_yoki_joy and obekt_yoki_joy.strip():
+        lines.append(f"Obyekt / joy / klinika: {obekt_yoki_joy.strip()}")
+    if hodisa_sanasi and hodisa_sanasi.strip():
+        lines.append(f"Hodisa sanasi: {hodisa_sanasi.strip()}")
+    if taxminiy_summa and taxminiy_summa.strip():
+        lines.append(f"Mijoz kiritgan summa: {taxminiy_summa.strip()}")
+    if hodisa_izohi and hodisa_izohi.strip():
+        lines.append(f"Mijoz izohi: {hodisa_izohi.strip()}")
+
+    prompt = (
+        "Quyidagi murojaat asosida JSON sxema bo'yicha dastlabki baholash, "
+        "kerakli hujjatlar ro'yxati va sug'urta kompaniyasiga tayyor rasmiy ariza matnini tuz.\n"
+        + "\n".join(lines)
+    )
+
+    contents: list = [prompt]
+    if has_image:
+        contents = [
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+            prompt,
+        ]
+
+    client = get_gemini_client()
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=contents,
+        system_instruction=BOBUR_UNIVERSAL_SYSTEM_INSTRUCTION,
+        response_schema=UniversalClaimData,
+        temperature=0.2,
+    )
+    tahlil = UniversalClaimData.model_validate_json(response_text)
+
+    if not tahlil.rasm_tegishlimi:
+        return BoburUniversalResponse(
+            success=False,
+            claim_type=kind,
+            sugurta_nomi=sugurta_nomi,
+            tahlil=tahlil,
+            jami_min_som=0,
+            jami_max_som=0,
+            smeta_eslatma="",
+        )
+
+    jami_min = 0
+    jami_max = 0
+    for item in tahlil.zarar_royxati:
+        i_min = max(0, int(item.taxminiy_narx_min_som))
+        i_max = max(i_min, int(item.taxminiy_narx_max_som))
+        item.taxminiy_narx_min_som = i_min
+        item.taxminiy_narx_max_som = i_max
+        jami_min += i_min
+        jami_max += i_max
+
+    eslatma = (
+        "Bu AI tomonidan tayyorlangan dastlabki (demo) tahlil va ariza qoralamasi. "
+        "Yakuniy qaror hamda to'lov miqdori sug'urta kompaniyasi va ekspert tekshiruvidan keyin tasdiqlanadi."
+    )
+
+    return BoburUniversalResponse(
+        success=True,
+        claim_type=kind,
+        sugurta_nomi=sugurta_nomi,
         tahlil=tahlil,
         jami_min_som=jami_min,
         jami_max_som=jami_max,
