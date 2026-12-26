@@ -1196,407 +1196,60 @@ SOYABON_WIDGETS_HTML = r"""
 </script>
 """
 
-app = FastAPI(title="AI Veb-Ilova Backend")
+async def generate_content_with_fallback(
+    client: genai.Client,
+    contents: list,
+    system_instruction: str,
+    response_schema,
+    temperature: float = 0.1,
+) -> str:
+    """
+    Model topilmadi (404) xatosini oldini olish uchun fallback tizimi.
+    Primary model: GEMINI_MODEL yoki gemini-1.5-flash
+    Fallback: gemini-1.5-flash -> gemini-2.5-flash
+    """
+    primary_model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash").strip() or "gemini-1.5-flash"
+    models_to_try = [primary_model, "gemini-1.5-flash", "gemini-2.5-flash"]
+    
+    unique_models = []
+    for m in models_to_try:
+        if m not in unique_models:
+            unique_models.append(m)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["*"],
-)
-
-
-# ==========================================================
-# MAVJUD SXEMALAR VA YORDAMCHI FUNKSIYALAR
-# ==========================================================
-class ProjectInput(BaseModel):
-    slug: str = Field(..., min_length=2, max_length=60)
-    name: str = Field(..., min_length=1, max_length=120)
-    telegram_chat_id: Optional[str] = Field(default=None, max_length=40)
-    html_code: Optional[str] = Field(default=None)
-
-
-class LeadInput(BaseModel):
-    customer_name: str = Field(..., min_length=1, max_length=120)
-    phone: str = Field(..., min_length=7, max_length=30)
-    note: Optional[str] = Field(default="", max_length=1000)
-
-
-class LeadStatusUpdate(BaseModel):
-    status: str = Field(..., min_length=1, max_length=40)
-
-
-def verify_admin_key(x_admin_key: Optional[str] = Header(default=None)):
-    if not ADMIN_API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="ADMIN_API_KEY server sozlamalarida (.env / environment) kiritilmagan.",
-        )
-    if not x_admin_key or not secrets.compare_digest(x_admin_key.strip(), ADMIN_API_KEY):
-        raise HTTPException(
-            status_code=401,
-            detail="Admin kaliti noto'g'ri yoki yuborilmagan (X-Admin-Key).",
-        )
-
-
-def supabase_headers() -> dict:
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY sozlanmagan.",
-        )
-    if not SUPABASE_URL.startswith(("http://", "https://")):
-        raise HTTPException(
-            status_code=500,
-            detail="SUPABASE_URL 'https://' bilan boshlanishi kerak.",
-        )
-
-    headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Content-Type": "application/json",
-        "Prefer": "return=representation",
-    }
-    if not SUPABASE_SERVICE_ROLE_KEY.startswith("sb_secret_"):
-        headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
-    return headers
-
-
-def get_gemini_model() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-
-
-def get_gemini_client() -> genai.Client:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="Serverda GEMINI_API_KEY sozlanmagan. Render Environment bo'limiga qo'shing.",
-        )
-    return genai.Client(api_key=api_key)
-
-
-# ==========================================================
-# MALIKA (AI-MASLAHATCHI) SXEMALARI VA FUNKSIYALARI
-# ==========================================================
-class TexpasportData(BaseModel):
-    hujjat_haqiqiymi: bool = Field(description="Rasm haqiqiy O'zbekiston texpasportimi?")
-    qoshimcha_taraf_kerak: bool = Field(
-        default=False,
-        description="Hudud yoki egasi ma'lumoti uchun ikkinchi taraf rasmi kerakmi?",
-    )
-    davlat_raqami: Optional[str] = Field(default=None)
-    marka_model: Optional[str] = Field(default=None)
-    ishlab_chiqarilgan_yil: Optional[int] = Field(default=None)
-    transport_turi: Literal["yengil", "yuk", "avtobus", "mototsikl", "boshqa"] = Field(
-        default="yengil"
-    )
-    rangi: Optional[str] = Field(default=None)
-    kuzov_vin: Optional[str] = Field(default=None)
-    dvigatel_raqami: Optional[str] = Field(default=None)
-    texpasport_seriya_raqam: Optional[str] = Field(default=None)
-    egasi_fish: Optional[str] = Field(default=None)
-    manzil_hudud: Optional[str] = Field(default=None)
-    malika_xabari: str = Field(description="Mijozga o'zbek tilida qisqa va samimiy xabar")
-
-
-class PartnerOffer(BaseModel):
-    kompaniya: str
-    reyting: float
-    narx_som: int
-    qoplama_summasi_som: int
-    afzallik: str
-    tolov_tezligi: str
-
-
-class OsagoQuoteResult(BaseModel):
-    hudud_nomi: str
-    hudud_kodi: Optional[str]
-    hudud_tasdiqlash_kerak: bool
-    muddat_oy: int
-    haydovchilar_cheklanmagan: bool
-    taxminiy_narx_som: int
-    narx_eslatma: str
-    takliflar: list[PartnerOffer]
-
-
-class OsagoQuoteResponse(BaseModel):
-    success: bool
-    texpasport: TexpasportData
-    osago: Optional[OsagoQuoteResult] = None
-
-
-def detect_region(
-    davlat_raqami: Optional[str],
-    manzil_hudud: Optional[str],
-    hudud_qolda: Optional[str],
-) -> tuple[str, Optional[str], bool]:
-    if hudud_qolda:
-        q = hudud_qolda.strip().lower()
-        if "toshkent" in q:
-            return hudud_qolda.strip(), "01" if "shahar" in q or "shahri" in q else "10", False
-        return hudud_qolda.strip(), None, False
-
-    if davlat_raqami:
-        cleaned = re.sub(r"[^0-9A-Za-z]", "", davlat_raqami.upper())
-        prefix = cleaned[:2]
-        if prefix in REGION_BY_PLATE_PREFIX:
-            return REGION_BY_PLATE_PREFIX[prefix], prefix, False
-
-    if manzil_hudud:
-        text = re.sub(r"[‘’`ʻʼ]", "'", manzil_hudud.lower())
-        if "toshkent" in text or "ташкент" in text:
-            if "vil" in text or "обл" in text:
-                return "Toshkent viloyati", "10", False
-            return "Toshkent shahri", "01", False
-        for code, region_name in REGION_BY_PLATE_PREFIX.items():
-            short_name = region_name.split()[0].lower()
-            if short_name in text:
-                return region_name, code, False
-
-    return "Aniqlanmadi (viloyatlar bazasida)", None, True
-
-
-def calculate_osago_2026(
-    texpasport: TexpasportData,
-    muddat_oy: int,
-    cheklanmagan_haydovchilar: bool,
-    hudud_qolda: Optional[str],
-) -> OsagoQuoteResult:
-    hudud_nomi, hudud_kodi, hudud_tasdiqlash_kerak = detect_region(
-        texpasport.davlat_raqami,
-        texpasport.manzil_hudud,
-        hudud_qolda,
-    )
-
-    is_tashkent = hudud_kodi in ("01", "10") or "toshkent" in hudud_nomi.lower()
-    base_price = TASHKENT_OSAGO_2026 if is_tashkent else REGIONS_OSAGO_2026
-
-    multiplier = VEHICLE_MULTIPLIERS.get(texpasport.transport_turi, 1.0)
-    if muddat_oy == 6:
-        multiplier *= 0.7
-    if cheklanmagan_haydovchilar:
-        multiplier *= 3.0
-
-    final_price = round((base_price * multiplier) / 1000) * 1000
-
-    takliflar = [
-        PartnerOffer(
-            kompaniya="O'zbekinvest",
-            reyting=4.9,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Davlat ulushi yuqori va 24/7 assistans",
-            tolov_tezligi="O'rtacha 3–5 ish kuni",
-        ),
-        PartnerOffer(
-            kompaniya="Kapital Sug'urta",
-            reyting=4.8,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Bobur AI bilan tezkor ariza yuborish",
-            tolov_tezligi="O'rtacha 4–6 ish kuni",
-        ),
-        PartnerOffer(
-            kompaniya="Gross Insurance",
-            reyting=4.7,
-            narx_som=final_price,
-            qoplama_summasi_som=OSAGO_COVERAGE_2026,
-            afzallik="Sayohat va Mini-KASKO ga 10% bonus (demo)",
-            tolov_tezligi="O'rtacha 5–7 ish kuni",
-        ),
-    ]
-
-    note = (
-        "Yengil avtomobil, 12 oy va cheklangan haydovchilar uchun 2026-yilgi bazaviy tarif."
-        if texpasport.transport_turi == "yengil" and muddat_oy == 12 and not cheklanmagan_haydovchilar
-        else "Demo hisob-kitob: yakuniy narx hamkor sug'urta kompaniyasi API si orqali tasdiqlanadi."
-    )
-
-    return OsagoQuoteResult(
-        hudud_nomi=hudud_nomi,
-        hudud_kodi=hudud_kodi,
-        hudud_tasdiqlash_kerak=hudud_tasdiqlash_kerak,
-        muddat_oy=muddat_oy,
-        haydovchilar_cheklanmagan=cheklanmagan_haydovchilar,
-        taxminiy_narx_som=final_price,
-        narx_eslatma=note,
-        takliflar=takliflar,
-    )
-
-
-async def extract_texpasport_with_gemini(image_bytes: bytes, mime_type: str) -> TexpasportData:
-    client = get_gemini_client()
-    model_name = get_gemini_model()
-    prompt = (
-        "Ushbu texpasport rasmini diqqat bilan o'qi va barcha ko'ringan ma'lumotlarni "
-        "JSON sxema bo'yicha chiqarib ber."
-    )
-
-    last_error = None
-    for attempt in range(2):
-        try:
-            response = await asyncio.to_thread(
-                client.models.generate_content,
-                model=model_name,
-                contents=[
-                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-                    prompt,
-                ],
-                config=types.GenerateContentConfig(
-                    system_instruction=MALIKA_SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_schema=TexpasportData,
-                    temperature=0.1,
-                ),
-            )
-            if not response.text:
-                raise HTTPException(
-                    status_code=502,
-                    detail="Malika (AI) rasmdan bo'sh javob qaytardi. Yorug'roq rasm yuklang.",
+    last_exc = None
+    for m in unique_models:
+        for attempt in range(2):
+            try:
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model=m,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        response_mime_type="application/json",
+                        response_schema=response_schema,
+                        temperature=temperature,
+                    ),
                 )
-            return TexpasportData.model_validate_json(response.text)
+                if response and response.text:
+                    return response.text
+            except genai_errors.APIError as exc:
+                last_exc = exc
+                code = getattr(exc, "code", None)
+                if code in (503, 429) and attempt == 0:
+                    await asyncio.sleep(1.0)
+                    continue
+                if code == 404:
+                    # Ushbu model topilmadi, keyingi modelga o'tish
+                    break
+            except Exception as exc:
+                last_exc = exc
+                break
 
-        except genai_errors.APIError as exc:
-            last_error = exc
-            code = getattr(exc, "code", None)
-            if code in (503, 429) and attempt == 0:
-                await asyncio.sleep(1.5)
-                continue
-            if code == 404:
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Tanlangan Gemini modeli ({model_name}) topilmadi. GEMINI_MODEL ni tekshiring.",
-                )
-            raise HTTPException(
-                status_code=502,
-                detail="AI xizmati vaqtincha band. Bir necha soniyadan so'ng qayta urinib ko'ring.",
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Rasmni tahlil qilishda kutilmagan xatolik: {str(exc)}",
-            )
-
-    raise HTTPException(status_code=503, detail=f"AI javob bermadi: {last_error}")
-
-
-# ==========================================================
-# BOBUR (AI-BAHOLOVCHI) SXEMALARI VA FUNKSIYALARI
-# ==========================================================
-class DamagedPart(BaseModel):
-    qism_nomi: str = Field(description="Shikastlangan qism nomi, masalan: Old bamper")
-    shikast_turi: str = Field(description="Shikast turi, masalan: Qirilgan, bukilgan, singan")
-    tavsiya_ish: Literal["polirovka", "tamirlash_va_kraska", "almashtirish", "tekshirish"] = Field(
-        default="tamirlash_va_kraska"
-    )
-    taxminiy_narx_min_som: int = Field(description="Minimal taxminiy narx (so'mda, butun son)")
-    taxminiy_narx_max_som: int = Field(description="Maksimal taxminiy narx (so'mda, butun son)")
-
-
-class DamageEstimateData(BaseModel):
-    avtomobil_rasmimi: bool = Field(
-        description="Rasm haqiqatan ham avtomobil yoki uning shikastlangan qismimi?"
-    )
-    aniqlangan_avto: Optional[str] = Field(
-        default=None, description="Rasmdan ko'ringan mashina markasi/modeli (aniq bo'lmasa null)"
-    )
-    umumiy_shikast_darajasi: Literal["yengil", "orta", "ogir", "yoq"] = Field(default="yoq")
-    yurgizish_xavfsizmi: Optional[bool] = Field(
-        default=None, description="Mashinani harakatlantirish xavfsiz ko'rinadimi?"
-    )
-    rasm_tekshiruvi: str = Field(
-        description="Rasm sifati va vizual tekshiruv haqida qisqa izoh"
-    )
-    shikastlangan_qismlar: list[DamagedPart] = Field(default_factory=list)
-    tayyor_ariza_matni: str = Field(
-        description="Sug'urta kompaniyasiga yuborish uchun o'zbek tilidagi tayyor ariza matni"
-    )
-    bobur_xabari: str = Field(
-        description="Mijozga o'zbek tilida samimiy va aniq 1-2 jumlalik xulosa"
-    )
-
-
-class BoburEstimateResponse(BaseModel):
-    success: bool
-    tahlil: DamageEstimateData
-    jami_min_som: int = 0
-    jami_max_som: int = 0
-    smeta_eslatma: str = ""
-
-
-async def analyze_damage_with_gemini(
-    image_bytes: bytes,
-    mime_type: str,
-    avto_model: Optional[str],
-    hodisa_izohi: Optional[str],
-) -> DamageEstimateData:
-    client = get_gemini_client()
-    model_name = get_gemini_model()
-
-    extra_lines = []
-    if avto_model and avto_model.strip():
-        extra_lines.append(f"Mijoz kiritgan mashina: {avto_model.strip()}")
-    if hodisa_izohi and hodisa_izohi.strip():
-        extra_lines.append(f"Hodisa haqida izoh: {hodisa_izohi.strip()}")
-
-    prompt = (
-        "Ushbu avtomobil rasmidagi ko'rinadigan shikastlarni tahlil qil, har bir zarar ko'rgan "
-        "qism uchun tavsiya etiladigan ish va so'mdagi taxminiy ta'mirlash oralig'ini chiqar, "
-        "hamda sug'urta kompaniyasiga tayyor ariza matnini tuz."
-    )
-    if extra_lines:
-        prompt += "\n" + "\n".join(extra_lines)
-
-    last_error = None
-    for attempt in range(2):
-        try:
-            response = await asyncio.to_thread(
-                client.models.generate_content,
-                model=model_name,
-                contents=[
-                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-                    prompt,
-                ],
-                config=types.GenerateContentConfig(
-                    system_instruction=BOBUR_SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_schema=DamageEstimateData,
-                    temperature=0.2,
-                ),
-            )
-            if not response.text:
-                raise HTTPException(
-                    status_code=502,
-                    detail="Bobur (AI) rasmdan bo'sh javob qaytardi. Yorug'roq rasm yuklang.",
-                )
-            return DamageEstimateData.model_validate_json(response.text)
-
-        except genai_errors.APIError as exc:
-            last_error = exc
-            code = getattr(exc, "code", None)
-            if code in (503, 429) and attempt == 0:
-                await asyncio.sleep(1.5)
-                continue
-            if code == 404:
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Tanlangan Gemini modeli ({model_name}) topilmadi. GEMINI_MODEL ni tekshiring.",
-                )
-            raise HTTPException(
-                status_code=502,
-                detail="AI xizmati vaqtincha band. Bir necha soniyadan so'ng qayta urinib ko'ring.",
-            )
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Zararni tahlil qilishda kutilmagan xatolik: {str(exc)}",
-            )
-
-    raise HTTPException(status_code=503, detail=f"AI javob bermadi: {last_error}")
+    detail_msg = f"AI model xizmati bilan ulanib bo'lmadi (Oxirgi xato: {str(last_exc)})."
+    if last_exc and getattr(last_exc, "code", None) == 404:
+        detail_msg = "Google AI Studio API kalitingiz uchun mos Gemini modeli topilmadi. GEMINI_MODEL sozlamasini tekshiring."
+    raise HTTPException(status_code=502, detail=detail_msg)
 
 
 # ==========================================================
@@ -1635,7 +1288,24 @@ async def malika_osago_quote(
             detail="Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm yuklang.",
         )
 
-    texpasport = await extract_texpasport_with_gemini(image_bytes, mime_type)
+    client = get_gemini_client()
+    prompt = (
+        "Ushbu texpasport rasmini diqqat bilan o'qi va barcha ko'ringan ma'lumotlarni "
+        "JSON sxema bo'yicha chiqarib ber."
+    )
+    contents = [
+        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+        prompt,
+    ]
+
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=contents,
+        system_instruction=MALIKA_SYSTEM_INSTRUCTION,
+        response_schema=TexpasportData,
+        temperature=0.1,
+    )
+    texpasport = TexpasportData.model_validate_json(response_text)
 
     if not texpasport.hujjat_haqiqiymi:
         return OsagoQuoteResponse(success=False, texpasport=texpasport, osago=None)
@@ -1679,7 +1349,34 @@ async def bobur_damage_estimate(
             detail="Rasm hajmi 5 MB dan oshmasligi kerak. Kichikroq rasm yuklang.",
         )
 
-    tahlil = await analyze_damage_with_gemini(image_bytes, mime_type, avto_model, hodisa_izohi)
+    client = get_gemini_client()
+    extra_lines = []
+    if avto_model and avto_model.strip():
+        extra_lines.append(f"Mijoz kiritgan mashina: {avto_model.strip()}")
+    if hodisa_izohi and hodisa_izohi.strip():
+        extra_lines.append(f"Hodisa haqida izoh: {hodisa_izohi.strip()}")
+
+    prompt = (
+        "Ushbu avtomobil rasmidagi ko'rinadigan shikastlarni tahlil qil, har bir zarar ko'rgan "
+        "qism uchun tavsiya etiladigan ish va so'mdagi taxminiy ta'mirlash oralig'ini chiqar, "
+        "hamda sug'urta kompaniyasiga tayyor ariza matnini tuz."
+    )
+    if extra_lines:
+        prompt += "\n" + "\n".join(extra_lines)
+
+    contents = [
+        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+        prompt,
+    ]
+
+    response_text = await generate_content_with_fallback(
+        client=client,
+        contents=contents,
+        system_instruction=BOBUR_SYSTEM_INSTRUCTION,
+        response_schema=DamageEstimateData,
+        temperature=0.2,
+    )
+    tahlil = DamageEstimateData.model_validate_json(response_text)
 
     if not tahlil.avtomobil_rasmimi:
         return BoburEstimateResponse(
