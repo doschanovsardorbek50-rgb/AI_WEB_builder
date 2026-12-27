@@ -6,3 +6,9 @@ pydantic
 streamlit
 google-genai
 python-multipart
+reportlab
+python-multipart
+google-genai
+fastapi
+uvicorn
+pydantic
