@@ -40,6 +40,8 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGES = 3
 MAX_TOTAL_CONTEXT_CHARS = 180_000
 VALID_LEAD_STATUSES = {"yangi", "bog'lanildi", "yakunlandi", "bekor qilindi"}
+# 503 / vaqtinchalik yuklama paytida kutib qayta urinish oraliqlari (soniya)
+RETRY_DELAYS_503 = (3, 6)
 
 app = FastAPI(title="AI Web Studio v2")
 
@@ -298,7 +300,7 @@ def send_telegram_lead_alert(
     try:
         with httpx.Client(timeout=10.0) as client:
             client.post(
-                f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_BOT_TOKEN}/sendMessage",
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
                 json={
                     "chat_id": chat_id,
                     "text": text,
@@ -1057,50 +1059,120 @@ def studio_chat_stream(slug: str, body: ChatIn, request: Request):
 
         for model_name in model_candidates:
             used_model = model_name
-            yield _sse("status", {"text": f"AI ({model_name}) o‘ylamoqda..."})
-            filt = eng.VisibleProseFilter(
-                on_prose=_on_prose,
-                on_tag_start=_on_tag_start,
-                on_tag_progress=_on_tag_progress,
-                on_tag_end=_on_tag_end,
-            )
-            try:
-                stream = client.models.generate_content_stream(
-                    model=model_name,
-                    contents=contents,
-                    config=config,
+            move_to_next_model = False
+            retry_reason = "vaqtinchalik band"
+            max_attempts = 1 + len(RETRY_DELAYS_503)
+
+            for attempt in range(max_attempts):
+                if attempt == 0:
+                    yield _sse("status", {"text": f"AI ({model_name}) o‘ylamoqda..."})
+                else:
+                    delay = RETRY_DELAYS_503[attempt - 1]
+                    yield _sse(
+                        "status",
+                        {
+                            "text": (
+                                f"{model_name} band ({retry_reason}), "
+                                f"{delay} soniyadan keyin qayta urinib ko‘rilmoqda "
+                                f"({attempt}/{len(RETRY_DELAYS_503)})..."
+                            )
+                        },
+                    )
+                    time.sleep(delay)
+
+                hit_max_tokens = False
+                unfinished_tag = ""
+                emitted_events.clear()
+                filt = eng.VisibleProseFilter(
+                    on_prose=_on_prose,
+                    on_tag_start=_on_tag_start,
+                    on_tag_progress=_on_tag_progress,
+                    on_tag_end=_on_tag_end,
                 )
-                for chunk in stream:
-                    cands = getattr(chunk, "candidates", None) or []
-                    for c in cands:
-                        fr = str(getattr(c, "finish_reason", "") or "").upper()
-                        if "MAX_TOKENS" in fr:
-                            hit_max_tokens = True
-                    try:
-                        chunk_text = chunk.text or ""
-                    except Exception:
-                        chunk_text = ""
-                    if chunk_text:
-                        filt.feed(chunk_text)
-                        while emitted_events:
-                            yield emitted_events.pop(0)
+                try:
+                    stream = client.models.generate_content_stream(
+                        model=model_name,
+                        contents=contents,
+                        config=config,
+                    )
+                    for chunk in stream:
+                        cands = getattr(chunk, "candidates", None) or []
+                        for c in cands:
+                            fr = str(getattr(c, "finish_reason", "") or "").upper()
+                            if "MAX_TOKENS" in fr:
+                                hit_max_tokens = True
+                        try:
+                            chunk_text = chunk.text or ""
+                        except Exception:
+                            chunk_text = ""
+                        if chunk_text:
+                            filt.feed(chunk_text)
+                            while emitted_events:
+                                yield emitted_events.pop(0)
 
-                was_cut, cut_tag = filt.flush()
-                if was_cut:
-                    unfinished_tag = cut_tag
-                while emitted_events:
-                    yield emitted_events.pop(0)
+                    was_cut, cut_tag = filt.flush()
+                    if was_cut:
+                        unfinished_tag = cut_tag
+                    while emitted_events:
+                        yield emitted_events.pop(0)
 
-                succeeded = True
+                    succeeded = True
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    err_upper = str(exc).upper()
+                    is_missing = any(k in err_upper for k in ("404", "NOT_FOUND"))
+                    is_rate_limit = any(k in err_upper for k in ("429", "RESOURCE_EXHAUSTED"))
+                    is_overload = any(
+                        k in err_upper
+                        for k in (
+                            "503",
+                            "504",
+                            "500",
+                            "UNAVAILABLE",
+                            "DEADLINE_EXCEEDED",
+                            "INTERNAL",
+                            "HIGH DEMAND",
+                            "OVERLOADED",
+                        )
+                    )
+
+                    if not prose_parts and not created_any_file:
+                        if is_missing:
+                            yield _sse(
+                                "status",
+                                {"text": f"{model_name} topilmadi (404), zaxira modelga o‘tilmoqda..."},
+                            )
+                            move_to_next_model = True
+                            break
+
+                        if is_overload and attempt < len(RETRY_DELAYS_503):
+                            if "503" in err_upper or "UNAVAILABLE" in err_upper or "HIGH DEMAND" in err_upper:
+                                retry_reason = "503 yuklama"
+                            elif "504" in err_upper or "DEADLINE_EXCEEDED" in err_upper:
+                                retry_reason = "taym-aut"
+                            else:
+                                retry_reason = "server xatosi"
+                            continue
+
+                        if is_rate_limit and attempt == 0 and len(RETRY_DELAYS_503) > 0:
+                            retry_reason = "429 limit"
+                            continue
+
+                        if (is_overload or is_rate_limit) and model_name != model_candidates[-1]:
+                            yield _sse(
+                                "status",
+                                {"text": f"{model_name} hali ham band, zaxira modelga o‘tilmoqda..."},
+                            )
+                            move_to_next_model = True
+                            break
+                    break
+
+            if succeeded:
                 break
-            except Exception as exc:
-                last_err = exc
-                err_s = str(exc)
-                can_retry = any(k in err_s for k in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "404", "NOT_FOUND"))
-                if can_retry and not prose_parts and not created_any_file:
-                    yield _sse("status", {"text": f"{model_name} band, zaxira model tekshirilmoqda..."})
-                    continue
-                break
+            if move_to_next_model:
+                continue
+            break
 
         if not succeeded:
             yield _sse("error", {"message": f"Gemini API xatosi ({used_model}): {last_err}"})
