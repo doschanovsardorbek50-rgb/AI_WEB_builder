@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Web Studio v2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/studio.css" />
+</head>
+<body>
+  <!-- Auth Gate Overlay -->
+  <div id="authOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card auth-card">
+      <div class="auth-logo">✦</div>
+      <h2>AI Web Studio v2</h2>
+      <p class="muted">
+        Studiyaga kirish uchun Render’dagi <code>ADMIN_API_KEY</code> kalitingizni kiriting.
+      </p>
+      <form id="authForm" class="stack">
+        <input
+          id="authKeyInput"
+          type="password"
+          class="input"
+          placeholder="Admin API kaliti"
+          autocomplete="current-password"
+          required
+        />
+        <div id="authError" class="inline-error hidden"></div>
+        <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-block">
+          Kirish
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main IDE Shell -->
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-badge">✦</div>
+          <span class="brand-name">AI Web Studio</span>
+        </div>
+        <span class="divider-v"></span>
+        <select id="projectSelect" class="select project-select" title="Loyihani tanlash">
+          <option value="">Loyiha yuklanmoqda...</option>
+        </select>
+        <button id="newProjectBtn" class="btn btn-secondary btn-sm" type="button">
+          + Yangi
+        </button>
+        <button
+          id="projectSettingsBtn"
+          class="icon-btn"
+          type="button"
+          title="Loyiha sozlamalari"
+          disabled
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div id="validationBar" class="topbar-center"></div>
+
+      <div class="topbar-right">
+        <button id="exportZipBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+          ↓ ZIP
+        </button>
+        <a id="openLiveBtn" class="btn btn-primary btn-sm disabled" href="#" target="_blank" rel="noopener">
+          ↗ Ochish
+        </a>
+        <button id="authResetBtn" class="icon-btn hidden" type="button" title="Kalitni almashtirish / chiqish">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Pane Switcher -->
+    <div class="mobile-switcher">
+      <button type="button" class="mob-tab active" data-pane="chat">💬 Chat</button>
+      <button type="button" class="mob-tab" data-pane="studio">👁️ Preview & Kod</button>
+    </div>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace" data-mobile-pane="chat">
+      <!-- LEFT: AI Chat -->
+      <section class="pane pane-chat" id="chatPane">
+        <div id="briefPanel" class="brief-panel hidden">
+          <button id="briefToggle" class="brief-toggle" type="button">
+            <span>📋 <strong id="briefTitle">AI tushungan reja</strong></span>
+            <span id="briefChevron" class="chevron">▾</span>
+          </button>
+          <div id="briefBody" class="brief-body"></div>
+        </div>
+
+        <div id="chatMessages" class="chat-messages">
+          <div class="empty-chat">
+            <div class="empty-orb">✦</div>
+            <h3>AI Web Studio v2</h3>
+            <p>
+              Yuqoridan <strong>+ Yangi</strong> tugmasini bosib loyiha yarating yoki mavjud saytingizni tanlang.
+            </p>
+          </div>
+        </div>
+
+        <div id="quickOptions" class="quick-options hidden"></div>
+
+        <div id="runtimeErrorBanner" class="error-banner hidden">
+          <div class="error-banner-text">
+            <strong>Preview xatosi:</strong>
+            <span id="runtimeErrorMsg"></span>
+          </div>
+          <div class="error-banner-actions">
+            <button id="autoFixBtn" class="btn btn-danger btn-xs" type="button">⚡ Avto-tuzatish</button>
+            <button id="dismissErrorBtn" class="icon-btn-xs" type="button" title="Yopish">✕</button>
+          </div>
+        </div>
+
+        <div id="selectedElementBar" class="context-chip hidden">
+          <span class="chip-dot"></span>
+          <span id="selectedElementText" class="chip-text"></span>
+          <button id="clearElementBtn" class="icon-btn-xs" type="button" title="Bekor qilish">✕</button>
+        </div>
+
+        <div id="imagePreviewBar" class="image-bar hidden"></div>
+
+        <form id="chatComposer" class="composer">
+          <input id="imageInput" type="file" accept="image/*" multiple hidden />
+          <textarea
+            id="chatInput"
+            class="composer-input"
+            rows="2"
+            placeholder="G‘oya yozing, o‘zgartirish so‘rang yoki skrinshot tashlang (Ctrl+V)..."
+          ></textarea>
+          <div class="composer-footer">
+            <div class="composer-left">
+              <button id="attachBtn" class="btn btn-ghost btn-xs" type="button" title="Rasm/skrinshot yuklash (max 3 ta)">
+                📎 Rasm
+              </button>
+              <button id="forceBuildBtn" class="btn btn-ghost btn-xs hidden" type="button" title="Savol bermasdan darhol yaratish">
+                ⚡ Hozir qurish
+              </button>
+            </div>
+            <div class="composer-right">
+              <span class="hint-key">Enter — yuborish</span>
+              <button id="sendBtn" class="btn btn-primary btn-sm" type="submit">
+                Yuborish ↑
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- RIGHT: Preview / Code / History / Leads -->
+      <section class="pane pane-studio" id="studioPane">
+        <div class="studio-bar">
+          <div class="studio-tabs" role="tablist">
+            <button class="studio-tab active" type="button" data-tab="preview">👁 Preview</button>
+            <button class="studio-tab" type="button" data-tab="code">&lt;/&gt; Kod</button>
+            <button class="studio-tab" type="button" data-tab="history">↺ Tarix</button>
+            <button class="studio-tab" type="button" data-tab="leads">📩 Arizalar</button>
+          </div>
+
+          <div id="previewTools" class="preview-tools">
+            <select id="pageSelect" class="select select-xs hidden" title="Sahifani tanlash"></select>
+            <button id="selectModeBtn" class="btn btn-secondary btn-xs" type="button" title="Preview ichidagi elementni bosib tahrirlash">
+              ⌖ Tanlash
+            </button>
+            <div class="segmented" role="group" aria-label="Ekran o‘lchami">
+              <button class="seg-btn active" type="button" data-device="desktop" title="Kompyuter">Desktop</button>
+              <button class="seg-btn" type="button" data-device="tablet" title="Planshet">768</button>
+              <button class="seg-btn" type="button" data-device="mobile" title="Telefon">390</button>
+            </div>
+            <button id="reloadPreviewBtn" class="icon-btn-sm" type="button" title="Previewni yangilash">↻</button>
+          </div>
+        </div>
+
+        <!-- Tab: Preview -->
+        <div id="tab-preview" class="tab-panel active">
+          <div id="previewEmpty" class="preview-empty">
+            <div class="empty-orb">✦</div>
+            <h3>Saytingiz shu yerda jonlanadi</h3>
+            <p>
+              Chap tomondagi AI bilan suhbatlashing — loyiha <code>index.html</code>,
+              <code>css/style.css</code>, <code>js/data.js</code> va <code>js/app.js</code>
+              fayllariga bo‘linib yaratiladi.
+            </p>
+          </div>
+          <div id="previewStage" class="preview-stage hidden" data-device="desktop">
+            <iframe
+              id="previewFrame"
+              class="preview-frame"
+              sandbox="allow-scripts allow-forms allow-popups"
+              title="Jonli ko‘rinish"
+            ></iframe>
+          </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div id="tab-code" class="tab-panel">
+          <div class="code-layout">
+            <aside class="file-sidebar">
+              <div class="file-sidebar-head">
+                <span>FAYLLAR</span>
+                <button id="newFileBtn" class="btn btn-ghost btn-xs" type="button">+ Fayl</button>
+              </div>
+              <div id="fileTree" class="file-tree"></div>
+            </aside>
+            <div class="editor-area">
+              <div class="editor-head">
+                <div class="editor-path">
+                  <span id="activeFilePath">Fayl tanlanmagan</span>
+                  <span id="dirtyDot" class="dirty-dot hidden" title="Saqlanmagan o‘zgarish">●</span>
+                </div>
+                <div class="editor-actions">
+                  <label class="checkbox-inline" title="Tarixda alohida snapshot saqlash">
+                    <input id="saveSnapshotCheck" type="checkbox" />
+                    <span>Snapshot</span>
+                  </label>
+                  <button id="copyCodeBtn" class="btn btn-ghost btn-xs" type="button" disabled>Nusxa</button>
+                  <button id="saveFileBtn" class="btn btn-primary btn-xs" type="button" disabled>
+                    Saqlash (Ctrl+S)
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="codeEditor"
+                class="code-editor"
+                spellcheck="false"
+                placeholder="Tahrirlash uchun chapdan fayl tanlang..."
+                disabled
+              ></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: History -->
+        <div id="tab-history" class="tab-panel">
+          <div class="panel-scroll">
+            <div class="panel-title-row">
+              <h3>Versiyalar tarixi</h3>
+              <span class="muted">Har bir AI o‘zgartirishi alohida snapshot bo‘lib saqlanadi.</span>
+            </div>
+            <div id="versionsList" class="card-list"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Leads -->
+        <div id="tab-leads" class="tab-panel">
+          <div class="panel-scroll">
+            <div class="leads-toolbar">
+              <select id="leadScopeSelect" class="select select-sm">
+                <option value="current">Faol loyiha</option>
+                <option value="all">Barcha loyihalar</option>
+              </select>
+              <select id="leadStatusSelect" class="select select-sm">
+                <option value="">Barcha holatlar</option>
+                <option value="yangi">Yangi</option>
+                <option value="bog'lanildi">Bog‘lanildi</option>
+                <option value="yakunlandi">Yakunlandi</option>
+                <option value="bekor qilindi">Bekor qilindi</option>
+              </select>
+              <button id="exportLeadsCsvBtn" class="btn btn-secondary btn-sm" type="button">CSV yuklash</button>
+              <button id="refreshLeadsBtn" class="btn btn-primary btn-sm" type="button">↻ Yangilash</button>
+            </div>
+            <div id="leadsStats" class="stats-row"></div>
+            <div id="leadsList" class="card-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: New Project -->
+  <div id="newProjectModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Yangi loyiha yaratish</h3>
+        <button class="icon-btn-xs" type="button" data-close="newProjectModal">✕</button>
+      </div>
+      <form id="newProjectForm" class="stack">
+        <label class="field">
+          <span>Loyiha nomi *</span>
+          <input id="npName" class="input" type="text" placeholder="Masalan: BrightEnglish O‘quv Markazi" required />
+        </label>
+        <label class="field">
+          <span>Slug (ixtiyoriy, havola oxiri)</span>
+          <input id="npSlug" class="input" type="text" placeholder="Avtomatik yaratiladi (masalan: bright-english)" />
+        </label>
+        <label class="field">
+          <span>Telegram Chat ID (ixtiyoriy)</span>
+          <input id="npTg" class="input" type="text" placeholder="Arizalar boradigan Telegram ID" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" type="button" data-close="newProjectModal">Bekor qilish</button>
+          <button id="npSubmit" class="btn btn-primary" type="submit">Yaratish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Project Settings -->
+  <div id="projectSettingsModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Loyiha sozlamalari</h3>
+        <button class="icon-btn-xs" type="button" data-close="projectSettingsModal">✕</button>
+      </div>
+      <form id="projectSettingsForm" class="stack">
+        <label class="field">
+          <span>Loyiha nomi</span>
+          <input id="psName" class="input" type="text" required />
+        </label>
+        <label class="field">
+          <span>Telegram Chat ID</span>
+          <input id="psTg" class="input" type="text" placeholder="Masalan: 123456789" />
+        </label>
+        <div class="field">
+          <span>Jonli sayt havolasi</span>
+          <div class="copy-row">
+            <input id="psSiteUrl" class="input input-mono" type="text" readonly />
+            <button id="psCopySite" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Ariza API manzili</span>
+          <div class="copy-row">
+            <input id="psLeadUrl" class="input input-mono" type="text" readonly />
+            <button id="psCopyLead" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
+          </div>
+        </div>
+        <div class="modal-actions spread">
+          <button id="psDeleteBtn" class="btn btn-danger" type="button">Loyihani o‘chirish</button>
+          <div class="row-gap">
+            <button class="btn btn-secondary" type="button" data-close="projectSettingsModal">Yopish</button>
+            <button id="psSaveBtn" class="btn btn-primary" type="submit">Saqlash</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: New File -->
+  <div id="newFileModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Yangi fayl yaratish</h3>
+        <button class="icon-btn-xs" type="button" data-close="newFileModal">✕</button>
+      </div>
+      <form id="newFileForm" class="stack">
+        <label class="field">
+          <span>Fayl yo‘li</span>
+          <input id="nfPath" class="input input-mono" type="text" placeholder="Masalan: about.html, css/extra.css, js/utils.js" required />
+          <small class="muted">Ruxsat etilgan turlar: .html, .css, .js, .json, .svg, .txt, .md</small>
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" type="button" data-close="newFileModal">Bekor qilish</button>
+          <button id="nfSubmit" class="btn btn-primary" type="submit">Yaratish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm -->
+  <div id="confirmModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <h3 id="cfTitle">Tasdiqlash</h3>
+      <p id="cfText" class="muted"></p>
+      <div class="modal-actions">
+        <button id="cfCancel" class="btn btn-secondary" type="button">Bekor qilish</button>
+        <button id="cfOk" class="btn btn-danger" type="button">Tasdiqlash</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/static/studio.js"></script>
+</body>
+</html>
+<!-- FAYL OXIRI -->
