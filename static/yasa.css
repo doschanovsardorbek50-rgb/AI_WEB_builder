@@ -1,19 +1,48 @@
-/* Yasa AI — Auth, Account, Billing & Admin UI */
+/* Yasa AI — Clean Responsive Shell, Drawer, Profile Menu, Account, Billing & Admin */
+
+.hidden {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+}
 
 .overlay {
   overflow-y: auto;
+  z-index: 100;
+  padding: 12px;
+}
+
+.toast-container {
+  z-index: 150;
 }
 
 .modal-lg {
+  width: 100%;
   max-width: 780px;
-  max-height: 90vh;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
 }
 
 .modal-xl {
+  width: 100%;
   max-width: 1080px;
-  height: 90vh;
+  height: 90dvh;
   display: flex;
   flex-direction: column;
 }
@@ -22,6 +51,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding-right: 4px;
 }
 
@@ -29,9 +59,529 @@
   flex-wrap: wrap;
 }
 
-/* Auth */
+/* ==================== CLEAN TOPBAR ==================== */
+.yasa-topbar {
+  position: relative;
+  z-index: 40;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 10px !important;
+  height: 58px !important;
+  min-height: 58px !important;
+  padding: 0 14px !important;
+  flex-shrink: 0 !important;
+  width: 100%;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border);
+}
+
+.yasa-topbar-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden;
+}
+
+.yasa-topbar-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 0 0 auto !important;
+}
+
+.yasa-icon-btn {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 10px !important;
+  flex-shrink: 0 !important;
+}
+
+.yasa-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.yasa-project-select {
+  min-width: 0 !important;
+  width: auto !important;
+  max-width: 280px !important;
+  flex: 0 1 260px !important;
+  height: 38px !important;
+  padding: 0 30px 0 12px !important;
+  border-radius: 10px !important;
+  font-size: 0.86rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yasa-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--emerald);
+  flex-shrink: 0;
+}
+
+.yasa-live-btn {
+  height: 38px !important;
+  padding: 0 13px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  border-radius: 10px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  text-decoration: none;
+}
+
+.yasa-live-btn.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.yasa-avatar-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  background: linear-gradient(135deg, var(--indigo), var(--cyan));
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.yasa-avatar-btn:hover {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+
+.yasa-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==================== SLIDE-OUT DRAWER ==================== */
+.yasa-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.yasa-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 80;
+  width: min(300px, 84vw);
+  background: #0d1324;
+  border-right: 1px solid var(--border);
+  box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-104%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.yasa-drawer.open {
+  transform: translateX(0);
+}
+
+.yasa-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.yasa-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yasa-drawer-cta {
+  height: 42px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  border-radius: 11px;
+  margin-bottom: 6px;
+}
+
+.yasa-drawer-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 8px 0;
+}
+
+.yasa-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yasa-drawer-proj {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.yasa-drawer-proj span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yasa-drawer-proj:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.yasa-drawer-proj.active {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.35);
+  color: #fff;
+  font-weight: 600;
+}
+
+.yasa-drawer-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 4px;
+}
+
+.yasa-drawer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yasa-drawer-foot {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.yasa-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ==================== PROFILE DROPDOWN ==================== */
+.yasa-profile-menu {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  z-index: 60;
+  width: min(260px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 14px;
+  background: #10172a;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yasa-profile-head {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.yasa-menu-email {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yasa-menu-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.yasa-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.yasa-menu-item svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.yasa-menu-item span {
+  flex: 1;
+  min-width: 0;
+}
+
+.yasa-menu-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.yasa-menu-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.yasa-menu-pill {
+  flex: 0 0 auto !important;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+}
+
+.yasa-menu-admin {
+  color: #fde68a;
+}
+
+.yasa-menu-admin:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fef3c7;
+}
+
+.yasa-menu-danger {
+  color: #fda4af;
+}
+
+.yasa-menu-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.14);
+  color: #fecdd3;
+}
+
+/* ==================== STARTER IDEA CARDS ==================== */
+.yasa-starters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+  margin: 18px auto 0;
+}
+
+.yasa-starter-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.035);
+  color: #e2e8f0;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.14s ease;
+}
+
+.yasa-starter-btn:hover {
+  border-color: rgba(129, 140, 248, 0.55);
+  background: rgba(99, 102, 241, 0.12);
+  transform: translateY(-1px);
+}
+
+.yasa-starter-btn strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.yasa-starter-btn span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.yasa-welcome-box {
+  margin: auto;
+  text-align: center;
+  padding: 20px 12px;
+  max-width: 460px;
+}
+
+.yasa-welcome-box h3 {
+  margin: 10px 0 6px;
+  font-size: 1.12rem;
+}
+
+.yasa-welcome-box p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+/* ==================== WORKSPACE & PANES ==================== */
+.workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane,
+.pane-chat,
+.pane-studio {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.composer {
+  flex-shrink: 0;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+.tab-panel.active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.preview-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.preview-frame {
+  width: 100%;
+  height: 100%;
+}
+
+/* Clean mobile switcher style */
+.yasa-mobile-switcher {
+  gap: 4px !important;
+  margin: 8px 12px 0 !important;
+  padding: 4px !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--border) !important;
+  flex-shrink: 0;
+}
+
+.yasa-mobile-switcher .mob-tab {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 9px !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  border: none !important;
+}
+
+/* ==================== AUTH ==================== */
 .yasa-auth-card {
   max-width: 420px;
+  width: 100%;
   text-align: center;
 }
 
@@ -46,6 +596,7 @@
   color: #0f172a;
   border-color: rgba(255, 255, 255, 0.2);
   font-weight: 700;
+  min-height: 44px;
   padding: 10px 14px;
 }
 
@@ -97,7 +648,7 @@
   font-family: var(--font-sans);
   font-size: 0.78rem;
   cursor: pointer;
-  padding: 2px 4px;
+  padding: 4px 6px;
 }
 
 .link-btn:hover {
@@ -134,21 +685,7 @@
   text-decoration: underline;
 }
 
-/* Topbar extras */
-.account-pill {
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pill-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--emerald);
-  flex-shrink: 0;
-}
-
+/* ==================== ACCOUNT / BILLING / ADMIN ==================== */
 .btn-admin {
   background: rgba(245, 158, 11, 0.16);
   color: #fde68a;
@@ -160,7 +697,6 @@
   color: #fff;
 }
 
-/* Account Modal */
 .acc-profile-card {
   display: flex;
   align-items: center;
@@ -229,7 +765,6 @@
   margin-bottom: 8px;
 }
 
-/* Status pills */
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -258,7 +793,6 @@
   border-color: rgba(244, 63, 94, 0.38);
 }
 
-/* Billing & Plans */
 .plans-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -351,10 +885,11 @@
 .bank-number {
   flex: 1;
   font-family: var(--font-mono);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: #fff;
+  word-break: break-all;
 }
 
 .receipt-preview img {
@@ -366,20 +901,25 @@
 
 .receipt-full-img {
   max-width: 100%;
-  max-height: 70vh;
+  max-height: 70dvh;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
 }
 
-/* Admin Panel */
 .admin-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 6px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 10px;
   margin-bottom: 14px;
   flex-shrink: 0;
+}
+
+.admin-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-tab {
@@ -389,9 +929,11 @@
   font-family: var(--font-sans);
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 6px 12px;
+  padding: 7px 12px;
   border-radius: 8px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-tab:hover {
@@ -413,7 +955,7 @@
 }
 
 .admin-stats-grid {
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
 .admin-box {
@@ -433,19 +975,19 @@
 
 .admin-row-controls .input,
 .admin-row-controls .select {
-  padding: 5px 8px;
-  font-size: 0.76rem;
+  padding: 6px 8px;
+  font-size: 0.78rem;
 }
 
 .form-grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
 }
 
 .plans-editor-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
 }
 
@@ -478,20 +1020,223 @@
   font-size: 0.76rem;
 }
 
+/* ==================== DESKTOP ==================== */
+@media (min-width: 981px) {
+  .yasa-mobile-switcher {
+    display: none !important;
+  }
+
+  .workspace {
+    display: grid !important;
+    grid-template-columns: minmax(340px, 430px) minmax(0, 1fr) !important;
+  }
+}
+
+/* ==================== TABLET & MOBILE ==================== */
 @media (max-width: 980px) {
-  .topbar-plans-btn,
-  .hide-mobile {
+  .yasa-mobile-switcher {
+    display: flex !important;
+  }
+
+  .workspace {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100%;
+  }
+
+  .workspace[data-mobile-pane="chat"] .pane-chat {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+  }
+
+  .workspace[data-mobile-pane="chat"] .pane-studio {
+    display: none !important;
+  }
+
+  .workspace[data-mobile-pane="studio"] .pane-studio {
+    display: flex !important;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+  }
+
+  .workspace[data-mobile-pane="studio"] .pane-chat {
+    display: none !important;
+  }
+
+  .yasa-plan-chip,
+  .hint-key {
+    display: none !important;
+  }
+
+  .composer-input,
+  .input,
+  .select {
+    font-size: 16px !important;
+  }
+
+  .yasa-project-select {
+    font-size: 0.85rem !important;
+    max-width: 240px !important;
+    flex: 1 1 auto !important;
+  }
+
+  .studio-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+    height: auto !important;
+  }
+
+  .studio-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    gap: 4px !important;
+  }
+
+  .studio-tabs::-webkit-scrollbar {
     display: none;
   }
-  .account-pill {
-    max-width: 96px;
-    padding: 6px 8px;
+
+  .studio-tab {
+    flex: 0 0 auto !important;
+    min-height: 36px;
+    padding: 6px 12px !important;
+    white-space: nowrap;
   }
+
+  .preview-tools {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    justify-content: flex-start !important;
+  }
+
+  .preview-tools .segmented {
+    display: none !important;
+  }
+
+  .code-layout {
+    flex-direction: column !important;
+    height: 100% !important;
+  }
+
+  .file-sidebar {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 145px !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+
+  .editor-area {
+    flex: 1 !important;
+    min-height: 0 !important;
+  }
+
+  .code-editor {
+    font-size: 13.5px !important;
+  }
+
+  .modal-card,
+  .modal-lg,
   .modal-xl {
-    height: 94vh;
-    padding: 14px;
+    width: 100% !important;
+    max-height: 92dvh !important;
+    height: auto;
+    padding: 14px !important;
+    border-radius: 16px !important;
   }
+
+  .modal-xl {
+    height: 92dvh !important;
+  }
+
   .acc-profile-card {
     flex-wrap: wrap;
+  }
+
+  .leads-toolbar {
+    flex-wrap: wrap !important;
+  }
+
+  .leads-toolbar .select {
+    flex: 1 1 140px;
+  }
+
+  .stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .yasa-topbar {
+    height: 54px !important;
+    min-height: 54px !important;
+    padding: 0 10px !important;
+    gap: 8px !important;
+  }
+
+  .yasa-brand {
+    display: none !important;
+  }
+
+  .yasa-topbar-left {
+    gap: 8px !important;
+  }
+
+  .yasa-project-select {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 40px !important;
+  }
+
+  .yasa-icon-btn,
+  .yasa-avatar-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+  }
+
+  .yasa-live-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    padding: 0 !important;
+  }
+
+  .yasa-live-label {
+    display: none !important;
+  }
+
+  .yasa-profile-menu {
+    top: 60px;
+    right: 10px;
+  }
+
+  .yasa-starters {
+    grid-template-columns: 1fr;
+  }
+
+  .plans-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-row-controls .input,
+  .admin-row-controls .select {
+    flex: 1 1 110px;
+    font-size: 14px !important;
+  }
+
+  .btn-sm,
+  .btn-xs {
+    min-height: 36px;
   }
 }
