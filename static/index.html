@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Web Studio v2</title>
+  <title>Yasa AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -11,30 +11,98 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/static/studio.css" />
+  <link rel="stylesheet" href="/static/yasa.css" />
 </head>
 <body>
   <!-- Auth Gate Overlay -->
-  <div id="authOverlay" class="overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-card auth-card">
+  <div id="authOverlay" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal-card auth-card yasa-auth-card">
       <div class="auth-logo">✦</div>
-      <h2>AI Web Studio v2</h2>
+      <h2>Yasa AI</h2>
       <p class="muted">
-        Studiyaga kirish uchun Render’dagi <code>ADMIN_API_KEY</code> kalitingizni kiriting.
+        Sun’iy intellekt yordamida bir necha daqiqada zamonaviy saytlar yarating.
       </p>
-      <form id="authForm" class="stack">
-        <input
-          id="authKeyInput"
-          type="password"
-          class="input"
-          placeholder="Admin API kaliti"
-          autocomplete="current-password"
-          required
-        />
-        <div id="authError" class="inline-error hidden"></div>
-        <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-block">
-          Kirish
+
+      <div id="authLoadingBox" class="auth-loading">
+        Yuklanmoqda...
+      </div>
+
+      <div id="authMethodsBox" class="hidden stack">
+        <div id="authConfigWarning" class="inline-error hidden"></div>
+
+        <button id="googleLoginBtn" type="button" class="btn btn-google btn-block">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+            <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+          </svg>
+          <span>Google bilan davom etish</span>
         </button>
-      </form>
+
+        <div class="auth-divider"><span>yoki email orqali</span></div>
+
+        <form id="emailOtpForm" class="stack">
+          <input
+            id="otpEmailInput"
+            type="email"
+            class="input"
+            placeholder="Email manzilingiz (masalan: ism@gmail.com)"
+            autocomplete="email"
+            required
+          />
+          <button id="sendOtpBtn" type="submit" class="btn btn-primary btn-block">
+            Kod yuborish
+          </button>
+        </form>
+
+        <form id="otpCodeStep" class="stack hidden">
+          <p class="muted otp-hint">
+            <strong id="otpTargetEmail"></strong> manziliga 6 xonali tasdiqlash kodi yuborildi (Spam papkasini ham tekshiring).
+          </p>
+          <input
+            id="otpCodeInput"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="8"
+            class="input otp-input"
+            placeholder="123456"
+            required
+          />
+          <button id="verifyOtpBtn" type="submit" class="btn btn-primary btn-block">
+            Tasdiqlash va kirish
+          </button>
+          <div class="otp-links">
+            <button id="resendOtpBtn" type="button" class="link-btn">Qayta yuborish</button>
+            <button id="changeEmailBtn" type="button" class="link-btn">Boshqa email</button>
+          </div>
+        </form>
+
+        <div id="authError" class="inline-error hidden"></div>
+
+        <details id="legacyKeyDetails" class="legacy-details hidden">
+          <summary>Admin API kaliti bilan kirish</summary>
+          <form id="authForm" class="stack" style="margin-top:10px;">
+            <input
+              id="authKeyInput"
+              type="password"
+              class="input"
+              placeholder="ADMIN_API_KEY"
+              autocomplete="current-password"
+            />
+            <button id="authSubmitBtn" type="submit" class="btn btn-secondary btn-block">
+              Kalit bilan kirish
+            </button>
+          </form>
+        </details>
+
+        <div class="auth-legal">
+          Davom etish orqali siz
+          <a href="/terms" target="_blank" rel="noopener">Foydalanish shartlari</a> va
+          <a href="/privacy" target="_blank" rel="noopener">Maxfiylik siyosati</a>ga rozilik bildirasiz.
+        </div>
+      </div>
     </div>
   </div>
 
@@ -44,7 +112,7 @@
       <div class="topbar-left">
         <div class="brand">
           <div class="brand-badge">✦</div>
-          <span class="brand-name">AI Web Studio</span>
+          <span class="brand-name">Yasa AI</span>
         </div>
         <span class="divider-v"></span>
         <select id="projectSelect" class="select project-select" title="Loyihani tanlash">
@@ -70,13 +138,23 @@
       <div id="validationBar" class="topbar-center"></div>
 
       <div class="topbar-right">
-        <button id="exportZipBtn" class="btn btn-secondary btn-sm" type="button" disabled>
+        <button id="accountBtn" class="btn btn-secondary btn-sm account-pill" type="button" title="Shaxsiy kabinet">
+          <span class="pill-dot"></span>
+          <span id="accountBtnLabel">Kabinet</span>
+        </button>
+        <button id="plansBtn" class="btn btn-ghost btn-sm topbar-plans-btn" type="button" title="Tariflar va to‘lov">
+          💎 Tariflar
+        </button>
+        <button id="adminBtn" class="btn btn-admin btn-sm hidden" type="button" title="Admin panel">
+          🛡 Admin
+        </button>
+        <button id="exportZipBtn" class="btn btn-secondary btn-sm hide-mobile" type="button" disabled>
           ↓ ZIP
         </button>
         <a id="openLiveBtn" class="btn btn-primary btn-sm disabled" href="#" target="_blank" rel="noopener">
           ↗ Ochish
         </a>
-        <button id="authResetBtn" class="icon-btn hidden" type="button" title="Kalitni almashtirish / chiqish">
+        <button id="authResetBtn" class="icon-btn" type="button" title="Chiqish">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
             <polyline points="16 17 21 12 16 7"></polyline>
@@ -107,7 +185,7 @@
         <div id="chatMessages" class="chat-messages">
           <div class="empty-chat">
             <div class="empty-orb">✦</div>
-            <h3>AI Web Studio v2</h3>
+            <h3>Yasa AI</h3>
             <p>
               Yuqoridan <strong>+ Yangi</strong> tugmasini bosib loyiha yarating yoki mavjud saytingizni tanlang.
             </p>
@@ -282,6 +360,255 @@
     </main>
   </div>
 
+  <!-- Modal: Account / Shaxsiy Kabinet -->
+  <div id="accountModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3>Shaxsiy kabinet</h3>
+        <button class="icon-btn-xs" type="button" data-close="accountModal">✕</button>
+      </div>
+      <div class="modal-body-scroll stack">
+        <div class="acc-profile-card">
+          <div id="accAvatar" class="acc-avatar">Y</div>
+          <div class="acc-profile-info">
+            <div class="acc-name-row">
+              <strong id="accName">Foydalanuvchi</strong>
+              <span id="accRoleBadge" class="badge badge-info">User</span>
+            </div>
+            <div id="accEmail" class="muted">-</div>
+          </div>
+          <button id="accLogoutBtn" class="btn btn-danger btn-sm" type="button">Chiqish</button>
+        </div>
+
+        <div class="acc-plan-box">
+          <div>
+            <div class="muted">Joriy tarif</div>
+            <div class="acc-plan-title" id="accPlanTitle">Free</div>
+            <div class="muted" id="accPlanMeta"></div>
+          </div>
+          <div class="row-gap wrap-gap">
+            <button id="accOpenAdminBtn" class="btn btn-admin btn-sm hidden" type="button">🛡 Admin panel</button>
+            <button id="accOpenPlansBtn" class="btn btn-primary btn-sm" type="button">💎 Tariflar / Limit olish</button>
+          </div>
+        </div>
+
+        <div id="accUsageGrid" class="stats-row"></div>
+
+        <div>
+          <div class="section-subhead">To‘lovlar tarixi</div>
+          <div id="accPaymentsList" class="card-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Billing & Plans -->
+  <div id="billingModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3>Tariflar va to‘lov</h3>
+        <button class="icon-btn-xs" type="button" data-close="billingModal">✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <!-- Step 1: Plan list -->
+        <div id="billingPlansStep" class="stack">
+          <p class="muted" style="margin:0;">
+            So‘mda, Uzcard yoki Humo orqali qulay to‘lov. Kerakli tarif yoki bir martalik paketni tanlang:
+          </p>
+          <div id="billingPlansGrid" class="plans-grid"></div>
+        </div>
+
+        <!-- Step 2: Checkout -->
+        <div id="billingCheckoutStep" class="stack hidden">
+          <div>
+            <button id="billingBackBtn" class="btn btn-ghost btn-xs" type="button">← Tariflarga qaytish</button>
+          </div>
+          <div class="checkout-summary">
+            <div>
+              <div class="muted">Tanlangan tarif / paket</div>
+              <strong id="billPlanTitle" style="font-size:1.08rem;">-</strong>
+              <div id="billPlanDesc" class="muted"></div>
+            </div>
+            <div id="billPlanPrice" class="checkout-price">0 so‘m</div>
+          </div>
+
+          <div id="billCardBox" class="bank-card-box">
+            <div class="bank-label" id="billBankName">Uzcard / Humo</div>
+            <div class="copy-row" style="align-items:center;">
+              <div id="billCardNumber" class="bank-number">0000 0000 0000 0000</div>
+              <button id="billCopyCardBtn" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
+            </div>
+            <div class="muted" id="billCardHolder"></div>
+          </div>
+
+          <div id="billCardMissing" class="inline-error hidden">
+            Admin karta raqamini hali kiritmagan. Birozdan so‘ng qayta urinib ko‘ring yoki Telegram orqali bog‘laning.
+          </div>
+
+          <form id="billForm" class="stack">
+            <label class="field">
+              <span>To‘lov cheki skrinshoti (JPG, PNG, WEBP — max 2 MB)</span>
+              <input id="billReceiptInput" class="input" type="file" accept="image/jpeg,image/png,image/webp" />
+            </label>
+            <div id="billReceiptPreview" class="receipt-preview hidden"></div>
+
+            <label class="field">
+              <span>Izoh (ixtiyoriy — karta oxirgi 4 raqami yoki ismingiz)</span>
+              <input id="billNoteInput" class="input" type="text" maxlength="400" placeholder="Masalan: 9860 **** 1234 dan o‘tkazdim" />
+            </label>
+
+            <button id="billSubmitBtn" type="submit" class="btn btn-primary btn-block">
+              To‘lovni yuborish
+            </button>
+          </form>
+        </div>
+
+        <!-- Step 3: Success -->
+        <div id="billingSuccessStep" class="stack hidden" style="text-align:center; padding:18px 8px;">
+          <div class="empty-orb" style="margin:0 auto 6px;">✓</div>
+          <h3>So‘rovingiz qabul qilindi!</h3>
+          <p class="muted" style="margin:0 auto; max-width:440px;">
+            Buyurtma kodingiz: <strong id="billOrderCode" style="color:#a5f3fc;font-family:var(--font-mono);"></strong>
+          </p>
+          <p id="billTgStatus" class="muted" style="margin:0 auto; max-width:460px;"></p>
+          <div>
+            <button id="billDoneBtn" class="btn btn-primary" type="button">Kabinetga o‘tish</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Panel -->
+  <div id="adminModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl">
+      <div class="modal-head">
+        <h3>🛡 Yasa AI — Admin panel</h3>
+        <button class="icon-btn-xs" type="button" data-close="adminModal">✕</button>
+      </div>
+
+      <div class="admin-tabs">
+        <button class="admin-tab active" type="button" data-atab="overview">Umumiy</button>
+        <button class="admin-tab" type="button" data-atab="payments">To‘lovlar</button>
+        <button class="admin-tab" type="button" data-atab="users">Foydalanuvchilar</button>
+        <button class="admin-tab" type="button" data-atab="projects">Loyihalar</button>
+        <button class="admin-tab" type="button" data-atab="settings">Sozlamalar & Tariflar</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <!-- Overview -->
+        <div id="atab-overview" class="admin-panel active stack">
+          <div id="adminOverviewStats" class="stats-row admin-stats-grid"></div>
+          <div class="admin-box">
+            <div class="section-subhead">Telegram to‘lov boti boshqaruvi</div>
+            <p class="muted" style="margin:4px 0 12px;">
+              Botga kelgan to‘lovlarni <strong>✅ Tasdiqlash / ❌ Rad etish</strong> tugmalari bilan bevosita Telegram’dan boshqarish uchun avval <em>Sozlamalar</em> da Admin Telegram Chat ID ni saqlang, keyin quyidagi webhook tugmasini bir marta bosing.
+            </p>
+            <div class="row-gap wrap-gap">
+              <button id="admSetupWebhookBtn" class="btn btn-primary btn-sm" type="button">Telegram webhookni ulash</button>
+              <button id="admTestTgBtn" class="btn btn-secondary btn-sm" type="button">Test xabar yuborish</button>
+            </div>
+            <div id="admWebhookResult" class="muted" style="margin-top:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Payments -->
+        <div id="atab-payments" class="admin-panel stack">
+          <div class="leads-toolbar">
+            <select id="admPayStatusSelect" class="select select-sm">
+              <option value="pending">Kutilmoqda</option>
+              <option value="paid">Tasdiqlangan</option>
+              <option value="rejected">Rad etilgan</option>
+              <option value="">Barchasi</option>
+            </select>
+            <button id="admRefreshPayBtn" class="btn btn-primary btn-sm" type="button">↻ Yangilash</button>
+          </div>
+          <div id="admPaymentsList" class="card-list"></div>
+        </div>
+
+        <!-- Users -->
+        <div id="atab-users" class="admin-panel stack">
+          <div class="leads-toolbar">
+            <span class="muted">Tarif, muddat, bonus sayt, AI kredit yoki bloklashni shu yerdan boshqaring.</span>
+            <button id="admRefreshUsersBtn" class="btn btn-primary btn-sm" type="button">↻ Yangilash</button>
+          </div>
+          <div id="admUsersList" class="card-list"></div>
+        </div>
+
+        <!-- Projects -->
+        <div id="atab-projects" class="admin-panel stack">
+          <div class="leads-toolbar">
+            <span class="muted">Barcha foydalanuvchilar loyihalari ro‘yxati.</span>
+            <button id="admRefreshProjectsBtn" class="btn btn-primary btn-sm" type="button">↻ Yangilash</button>
+          </div>
+          <div id="admProjectsList" class="card-list"></div>
+        </div>
+
+        <!-- Settings & Plans -->
+        <div id="atab-settings" class="admin-panel stack">
+          <form id="admSettingsForm" class="stack">
+            <div class="admin-box stack">
+              <div class="section-subhead">Karta va Telegram sozlamalari</div>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>Platforma nomi</span>
+                  <input id="admSetBrand" class="input" type="text" placeholder="Yasa AI" />
+                </label>
+                <label class="field">
+                  <span>Bank / Karta turi</span>
+                  <input id="admSetBank" class="input" type="text" placeholder="Uzcard / Humo" />
+                </label>
+                <label class="field">
+                  <span>Karta raqami (mijozlarga ko‘rinadi)</span>
+                  <input id="admSetCard" class="input input-mono" type="text" placeholder="8600 0000 0000 0000" />
+                </label>
+                <label class="field">
+                  <span>Karta egasi ismi</span>
+                  <input id="admSetHolder" class="input" type="text" placeholder="ISM FAMILIYA" />
+                </label>
+                <label class="field">
+                  <span>Admin Telegram Chat ID (to‘lov xabarlari uchun)</span>
+                  <input id="admSetTgChat" class="input input-mono" type="text" placeholder="Masalan: 123456789" />
+                </label>
+                <label class="field">
+                  <span>Yordam Telegram (@username yoki havola)</span>
+                  <input id="admSetSupportTg" class="input" type="text" placeholder="https://t.me/username" />
+                </label>
+                <label class="field">
+                  <span>Yordam emaili</span>
+                  <input id="admSetSupportEmail" class="input" type="email" placeholder="email@gmail.com" />
+                </label>
+              </div>
+            </div>
+
+            <div class="admin-box stack">
+              <div class="section-subhead">Tariflar va limitlar</div>
+              <div id="admPlansEditor" class="plans-editor-grid"></div>
+            </div>
+
+            <div>
+              <button id="admSaveSettingsBtn" class="btn btn-primary" type="submit">Barcha sozlamalarni saqlash</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Receipt Viewer -->
+  <div id="receiptModal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg" style="text-align:center;">
+      <div class="modal-head">
+        <h3>To‘lov cheki</h3>
+        <button class="icon-btn-xs" type="button" data-close="receiptModal">✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <img id="receiptImg" class="receipt-full-img hidden" alt="To‘lov cheki" />
+        <p id="receiptEmpty" class="muted hidden">Chek rasmi yuklanmagan.</p>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: New Project -->
   <div id="newProjectModal" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -386,7 +713,7 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/static/studio.js"></script>
 </body>
 </html>
-<!-- FAYL OXIRI -->
