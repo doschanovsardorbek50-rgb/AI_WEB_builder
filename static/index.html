@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Yasa AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -106,68 +106,143 @@
     </div>
   </div>
 
-  <!-- Main IDE Shell -->
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand">
-          <div class="brand-badge">✦</div>
-          <span class="brand-name">Yasa AI</span>
-        </div>
-        <span class="divider-v"></span>
-        <select id="projectSelect" class="select project-select" title="Loyihani tanlash">
-          <option value="">Loyiha yuklanmoqda...</option>
-        </select>
-        <button id="newProjectBtn" class="btn btn-secondary btn-sm" type="button">
-          + Yangi
-        </button>
-        <button
-          id="projectSettingsBtn"
-          class="icon-btn"
-          type="button"
-          title="Loyiha sozlamalari"
-          disabled
-        >
+  <!-- Slide-out Projects Drawer -->
+  <div id="yasaDrawerBackdrop" class="yasa-drawer-backdrop hidden"></div>
+  <aside id="yasaDrawer" class="yasa-drawer" aria-label="Loyihalar menyusi" aria-hidden="true">
+    <div class="yasa-drawer-head">
+      <div class="brand">
+        <div class="brand-badge">✦</div>
+        <span class="brand-name">Yasa AI</span>
+      </div>
+      <button id="yasaDrawerClose" class="icon-btn" type="button" title="Yopish">✕</button>
+    </div>
+
+    <div class="yasa-drawer-body">
+      <button id="newProjectBtn" class="btn btn-primary btn-block yasa-drawer-cta" type="button">
+        + Yangi loyiha
+      </button>
+
+      <div class="yasa-drawer-label">Loyihalarim</div>
+      <div id="yasaDrawerProjects" class="yasa-drawer-list">
+        <div class="muted" style="font-size:0.8rem; padding:6px 4px;">Loyihalar yuklanmoqda...</div>
+      </div>
+
+      <div class="yasa-drawer-divider"></div>
+      <div class="yasa-drawer-label">Faol loyiha</div>
+      <div class="yasa-drawer-actions">
+        <button id="projectSettingsBtn" class="yasa-menu-item" type="button" disabled>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
+          <span>Loyiha sozlamalari</span>
+        </button>
+
+        <button id="exportZipBtn" class="yasa-menu-item" type="button" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>ZIP qilib yuklash</span>
         </button>
       </div>
+    </div>
 
-      <div id="validationBar" class="topbar-center"></div>
+    <div class="yasa-drawer-foot">
+      <div id="validationBar" class="yasa-status-pills"></div>
+    </div>
+  </aside>
 
-      <div class="topbar-right">
-        <button id="accountBtn" class="btn btn-secondary btn-sm account-pill" type="button" title="Shaxsiy kabinet">
-          <span class="pill-dot"></span>
-          <span id="accountBtnLabel">Kabinet</span>
-        </button>
-        <button id="plansBtn" class="btn btn-ghost btn-sm topbar-plans-btn" type="button" title="Tariflar va to‘lov">
-          💎 Tariflar
-        </button>
-        <button id="adminBtn" class="btn btn-admin btn-sm hidden" type="button" title="Admin panel">
-          🛡 Admin
-        </button>
-        <button id="exportZipBtn" class="btn btn-secondary btn-sm hide-mobile" type="button" disabled>
-          ↓ ZIP
-        </button>
-        <a id="openLiveBtn" class="btn btn-primary btn-sm disabled" href="#" target="_blank" rel="noopener">
-          ↗ Ochish
-        </a>
-        <button id="authResetBtn" class="icon-btn" type="button" title="Chiqish">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-            <polyline points="16 17 21 12 16 7"></polyline>
-            <line x1="21" y1="12" x2="9" y2="12"></line>
+  <!-- Profile Dropdown Menu -->
+  <div id="yasaProfileMenu" class="yasa-profile-menu hidden" role="menu">
+    <div class="yasa-profile-head">
+      <div id="yasaMenuEmail" class="yasa-menu-email">Foydalanuvchi</div>
+      <div id="yasaMenuPlanHint" class="yasa-menu-sub">Yuklanmoqda...</div>
+    </div>
+
+    <button id="accountBtn" class="yasa-menu-item" type="button" role="menuitem">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </svg>
+      <span>Shaxsiy kabinet</span>
+      <span id="accountBtnLabel" class="yasa-menu-pill">Kabinet</span>
+    </button>
+
+    <button id="plansBtn" class="yasa-menu-item" type="button" role="menuitem">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+      <span>Tariflar va to‘lov</span>
+    </button>
+
+    <button id="adminBtn" class="yasa-menu-item yasa-menu-admin hidden" type="button" role="menuitem">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      </svg>
+      <span>Admin panel</span>
+    </button>
+
+    <div class="yasa-drawer-divider"></div>
+
+    <button id="authResetBtn" class="yasa-menu-item yasa-menu-danger" type="button" role="menuitem">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" y1="12" x2="9" y2="12"></line>
+      </svg>
+      <span>Chiqish</span>
+    </button>
+  </div>
+
+  <!-- Main IDE Shell -->
+  <div class="app-shell">
+    <header class="topbar yasa-topbar">
+      <div class="topbar-left yasa-topbar-left">
+        <button id="yasaMenuBtn" class="icon-btn yasa-icon-btn" type="button" title="Loyihalar menyusi" aria-label="Menyu">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
           </svg>
+        </button>
+
+        <div class="brand yasa-brand">
+          <div class="brand-badge">✦</div>
+          <span class="brand-name">Yasa AI</span>
+        </div>
+
+        <select id="projectSelect" class="select project-select yasa-project-select" title="Loyihani tanlash">
+          <option value="">Loyiha yuklanmoqda...</option>
+        </select>
+      </div>
+
+      <div class="topbar-right yasa-topbar-right">
+        <span id="yasaPlanChip" class="yasa-plan-chip" title="Joriy tarif va qolgan AI limit">
+          <span class="pill-dot"></span>
+          <span id="yasaPlanChipText">Kabinet</span>
+        </span>
+
+        <a id="openLiveBtn" class="btn btn-primary btn-sm disabled yasa-live-btn" href="#" target="_blank" rel="noopener" title="Jonli saytni ochish">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg>
+          <span class="yasa-live-label">Ochish</span>
+        </a>
+
+        <button id="yasaAvatarBtn" class="yasa-avatar-btn" type="button" title="Profil va tariflar" aria-haspopup="true" aria-expanded="false">
+          <span id="yasaAvatarContent">Y</span>
         </button>
       </div>
     </header>
 
     <!-- Mobile Pane Switcher -->
-    <div class="mobile-switcher">
-      <button type="button" class="mob-tab active" data-pane="chat">💬 Chat</button>
-      <button type="button" class="mob-tab" data-pane="studio">👁️ Preview & Kod</button>
+    <div class="mobile-switcher yasa-mobile-switcher">
+      <button type="button" class="mob-tab active" data-pane="chat">Chat</button>
+      <button type="button" class="mob-tab" data-pane="studio">Preview &amp; Kod</button>
     </div>
 
     <!-- Main Split Workspace -->
@@ -187,7 +262,7 @@
             <div class="empty-orb">✦</div>
             <h3>Yasa AI</h3>
             <p>
-              Yuqoridan <strong>+ Yangi</strong> tugmasini bosib loyiha yarating yoki mavjud saytingizni tanlang.
+              Yuqori chapdagi <strong>☰</strong> menyudan yangi loyiha oching yoki quyidagi tayyor g‘oyalardan birini tanlang.
             </p>
           </div>
         </div>
@@ -219,7 +294,7 @@
             id="chatInput"
             class="composer-input"
             rows="2"
-            placeholder="G‘oya yozing, o‘zgartirish so‘rang yoki skrinshot tashlang (Ctrl+V)..."
+            placeholder="Sayt g‘oyasini yozing yoki o‘zgartirish so‘rang..."
           ></textarea>
           <div class="composer-footer">
             <div class="composer-left">
@@ -244,10 +319,10 @@
       <section class="pane pane-studio" id="studioPane">
         <div class="studio-bar">
           <div class="studio-tabs" role="tablist">
-            <button class="studio-tab active" type="button" data-tab="preview">👁 Preview</button>
-            <button class="studio-tab" type="button" data-tab="code">&lt;/&gt; Kod</button>
-            <button class="studio-tab" type="button" data-tab="history">↺ Tarix</button>
-            <button class="studio-tab" type="button" data-tab="leads">📩 Arizalar</button>
+            <button class="studio-tab active" type="button" data-tab="preview">Preview</button>
+            <button class="studio-tab" type="button" data-tab="code">Kod</button>
+            <button class="studio-tab" type="button" data-tab="history">Tarix</button>
+            <button class="studio-tab" type="button" data-tab="leads">Arizalar</button>
           </div>
 
           <div id="previewTools" class="preview-tools">
@@ -270,9 +345,7 @@
             <div class="empty-orb">✦</div>
             <h3>Saytingiz shu yerda jonlanadi</h3>
             <p>
-              Chap tomondagi AI bilan suhbatlashing — loyiha <code>index.html</code>,
-              <code>css/style.css</code>, <code>js/data.js</code> va <code>js/app.js</code>
-              fayllariga bo‘linib yaratiladi.
+              Chat bo‘limida g‘oyangizni yozing — sahifalar, stillar va skriptlar avtomatik yaratiladi.
             </p>
           </div>
           <div id="previewStage" class="preview-stage hidden" data-device="desktop">
@@ -308,7 +381,7 @@
                   </label>
                   <button id="copyCodeBtn" class="btn btn-ghost btn-xs" type="button" disabled>Nusxa</button>
                   <button id="saveFileBtn" class="btn btn-primary btn-xs" type="button" disabled>
-                    Saqlash (Ctrl+S)
+                    Saqlash
                   </button>
                 </div>
               </div>
@@ -388,7 +461,7 @@
           </div>
           <div class="row-gap wrap-gap">
             <button id="accOpenAdminBtn" class="btn btn-admin btn-sm hidden" type="button">🛡 Admin panel</button>
-            <button id="accOpenPlansBtn" class="btn btn-primary btn-sm" type="button">💎 Tariflar / Limit olish</button>
+            <button id="accOpenPlansBtn" class="btn btn-primary btn-sm" type="button">Tariflar / Limit olish</button>
           </div>
         </div>
 
@@ -410,7 +483,6 @@
         <button class="icon-btn-xs" type="button" data-close="billingModal">✕</button>
       </div>
       <div class="modal-body-scroll">
-        <!-- Step 1: Plan list -->
         <div id="billingPlansStep" class="stack">
           <p class="muted" style="margin:0;">
             So‘mda, Uzcard yoki Humo orqali qulay to‘lov. Kerakli tarif yoki bir martalik paketni tanlang:
@@ -418,7 +490,6 @@
           <div id="billingPlansGrid" class="plans-grid"></div>
         </div>
 
-        <!-- Step 2: Checkout -->
         <div id="billingCheckoutStep" class="stack hidden">
           <div>
             <button id="billingBackBtn" class="btn btn-ghost btn-xs" type="button">← Tariflarga qaytish</button>
@@ -463,7 +534,6 @@
           </form>
         </div>
 
-        <!-- Step 3: Success -->
         <div id="billingSuccessStep" class="stack hidden" style="text-align:center; padding:18px 8px;">
           <div class="empty-orb" style="margin:0 auto 6px;">✓</div>
           <h3>So‘rovingiz qabul qilindi!</h3>
@@ -492,17 +562,16 @@
         <button class="admin-tab" type="button" data-atab="payments">To‘lovlar</button>
         <button class="admin-tab" type="button" data-atab="users">Foydalanuvchilar</button>
         <button class="admin-tab" type="button" data-atab="projects">Loyihalar</button>
-        <button class="admin-tab" type="button" data-atab="settings">Sozlamalar & Tariflar</button>
+        <button class="admin-tab" type="button" data-atab="settings">Sozlamalar &amp; Tariflar</button>
       </div>
 
       <div class="modal-body-scroll">
-        <!-- Overview -->
         <div id="atab-overview" class="admin-panel active stack">
           <div id="adminOverviewStats" class="stats-row admin-stats-grid"></div>
           <div class="admin-box">
             <div class="section-subhead">Telegram to‘lov boti boshqaruvi</div>
             <p class="muted" style="margin:4px 0 12px;">
-              Botga kelgan to‘lovlarni <strong>✅ Tasdiqlash / ❌ Rad etish</strong> tugmalari bilan bevosita Telegram’dan boshqarish uchun avval <em>Sozlamalar</em> da Admin Telegram Chat ID ni saqlang, keyin quyidagi webhook tugmasini bir marta bosing.
+              Botga kelgan to‘lovlarni <strong>Tasdiqlash / Rad etish</strong> tugmalari bilan bevosita Telegram’dan boshqarish uchun avval <em>Sozlamalar</em> da Admin Telegram Chat ID ni saqlang, keyin quyidagi webhook tugmasini bir marta bosing.
             </p>
             <div class="row-gap wrap-gap">
               <button id="admSetupWebhookBtn" class="btn btn-primary btn-sm" type="button">Telegram webhookni ulash</button>
@@ -512,7 +581,6 @@
           </div>
         </div>
 
-        <!-- Payments -->
         <div id="atab-payments" class="admin-panel stack">
           <div class="leads-toolbar">
             <select id="admPayStatusSelect" class="select select-sm">
@@ -526,7 +594,6 @@
           <div id="admPaymentsList" class="card-list"></div>
         </div>
 
-        <!-- Users -->
         <div id="atab-users" class="admin-panel stack">
           <div class="leads-toolbar">
             <span class="muted">Tarif, muddat, bonus sayt, AI kredit yoki bloklashni shu yerdan boshqaring.</span>
@@ -535,7 +602,6 @@
           <div id="admUsersList" class="card-list"></div>
         </div>
 
-        <!-- Projects -->
         <div id="atab-projects" class="admin-panel stack">
           <div class="leads-toolbar">
             <span class="muted">Barcha foydalanuvchilar loyihalari ro‘yxati.</span>
@@ -544,7 +610,6 @@
           <div id="admProjectsList" class="card-list"></div>
         </div>
 
-        <!-- Settings & Plans -->
         <div id="atab-settings" class="admin-panel stack">
           <form id="admSettingsForm" class="stack">
             <div class="admin-box stack">
@@ -715,5 +780,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/static/studio.js"></script>
+  <script src="/static/yasa-ui.js"></script>
 </body>
 </html>
