@@ -6,8 +6,10 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 import zipfile
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -16,8 +18,7 @@ from urllib.parse import quote
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google import genai
 from google.genai import types
@@ -51,15 +52,25 @@ ENV_ADMIN_TG_CHAT_ID = (
 )
 ENV_PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
 ENV_TG_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+ENABLE_DOCS = os.getenv("ENABLE_DOCS", "").strip().lower() in {"1", "true", "yes"}
+SITES_SANDBOX_CSP = os.getenv("SITES_SANDBOX_CSP", "true").strip().lower() not in {"0", "false", "no"}
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_RECEIPT_BYTES = 2 * 1024 * 1024
 MAX_IMAGES = 3
+MAX_FILE_BYTES = 500_000
+MAX_PROJECT_FILES = 40
+MAX_BRIEF_BYTES = 16_000
+MAX_PENDING_PAYMENTS = 3
 MAX_TOTAL_CONTEXT_CHARS = 180_000
 VALID_LEAD_STATUSES = {"yangi", "bog'lanildi", "yakunlandi", "bekor qilindi"}
 VALID_RECEIPT_MIMES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+VALID_CHAT_IMAGE_MIMES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"}
 RETRY_DELAYS_503 = (3, 6)
 TASHKENT_TZ = timezone(timedelta(hours=5))
+
+_HOST_RE = re.compile(r"^[a-zA-Z0-9.-]+(?::\d{1,5})?$")
+_PAYMENT_ID_RE = re.compile(r"^[0-9a-fA-F-]{1,64}$")
 
 DEFAULT_PLATFORM_SETTINGS: dict[str, Any] = {
     "brand_name": "Yasa AI",
@@ -121,22 +132,107 @@ DEFAULT_PLATFORM_SETTINGS: dict[str, Any] = {
     },
 }
 
-app = FastAPI(title="Yasa AI")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="Yasa AI",
+    docs_url="/docs" if ENABLE_DOCS else None,
+    redoc_url="/redoc" if ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_DOCS else None,
 )
+
+# ---------------- SECURITY HEADERS & SCOPED CORS ---------------- #
+
+
+@app.middleware("http")
+async def security_and_cors_middleware(request: Request, call_next):
+    path = request.url.path
+    is_lead_submit = (
+        request.method in {"POST", "OPTIONS"}
+        and path.startswith("/api/leads/")
+        and len(path.strip("/").split("/")) == 3
+    )
+
+    if is_lead_submit and request.method == "OPTIONS":
+        return Response(
+            status_code=204,
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Max-Age": "86400",
+            },
+        )
+
+    response = await call_next(request)
+
+    if path.startswith("/sites/"):
+        if SITES_SANDBOX_CSP:
+            # Foydalanuvchi saytlari asosiy Studio localStorage/tokenlariga kira olmasligi uchun opaque origin
+            response.headers["Content-Security-Policy"] = "sandbox allow-scripts allow-forms allow-popups"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    else:
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if is_lead_submit:
+            response.headers["Access-Control-Allow-Origin"] = "*"
+
+    return response
+
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 _SETTINGS_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
+# Eslatma: bitta worker (Render standard/free) uchun tezkor in-memory himoya.
+# Bir nechta worker/serverga kengayganda Redis yoki Supabase RPC ga ko‘chiriladi.
+_GUARD_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_ACTIVE_CHAT_USERS: set[str] = set()
+_ACTIVE_CREATE_USERS: set[str] = set()
+
 
 # ---------------- GENERAL HELPERS ---------------- #
+
+
+def _check_rate_limit(bucket_key: str, max_hits: int, window_sec: float) -> bool:
+    now_t = time.monotonic()
+    with _GUARD_LOCK:
+        dq = _RATE_BUCKETS[bucket_key]
+        cutoff = now_t - window_sec
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if len(dq) >= max_hits:
+            return False
+        dq.append(now_t)
+        # Xotira o‘sib ketmasligi uchun vaqti-vaqti bilan eski kalitlarni tozalash
+        if len(_RATE_BUCKETS) > 5000:
+            stale = [k for k, v in _RATE_BUCKETS.items() if not v or v[-1] <= cutoff]
+            for k in stale[:1000]:
+                _RATE_BUCKETS.pop(k, None)
+        return True
+
+
+def _client_ip(request: Request) -> str:
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip[:64]
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def _validate_image_magic(data: bytes, mime: str) -> bool:
+    if mime == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if mime == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if mime == "image/gif":
+        return data.startswith((b"GIF87a", b"GIF89a"))
+    return False
 
 
 def now_utc() -> datetime:
@@ -171,11 +267,14 @@ def parse_iso_dt(val: Any) -> datetime | None:
 def public_base_url(request: Request) -> str:
     if ENV_PUBLIC_BASE_URL:
         return ENV_PUBLIC_BASE_URL
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
-    if host.endswith(".onrender.com"):
+    raw_proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip().lower()
+    proto = raw_proto if raw_proto in {"http", "https"} else "https"
+    raw_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+    if not _HOST_RE.match(raw_host):
+        raw_host = request.url.netloc
+    if raw_host.endswith(".onrender.com"):
         proto = "https"
-    return f"{proto}://{host}".rstrip("/")
+    return f"{proto}://{raw_host}".rstrip("/")
 
 
 def lead_url_for_request(request: Request, slug: str) -> str:
@@ -223,13 +322,15 @@ def _decode_receipt_image(data_b64: str, mime_type: str = "") -> tuple[bytes, st
             detail="Chek rasmi faqat JPG, PNG yoki WEBP formatida bo‘lishi kerak.",
         )
     try:
-        data = base64.b64decode(raw, validate=False)
+        data = base64.b64decode(raw, validate=True)
     except Exception:
         raise HTTPException(status_code=400, detail="Chek rasmi o‘qilmadi.")
     if not data:
         return None
     if len(data) > MAX_RECEIPT_BYTES:
         raise HTTPException(status_code=400, detail="Chek rasmi hajmi 2 MB dan oshmasligi kerak.")
+    if not _validate_image_magic(data, mime):
+        raise HTTPException(status_code=400, detail="Yuklangan fayl haqiqiy JPG/PNG/WEBP rasm emas.")
     clean_b64 = base64.b64encode(data).decode("ascii")
     return data, mime, f"data:{mime};base64,{clean_b64}"
 
@@ -241,7 +342,7 @@ def _sb_headers(prefer: str = "") -> dict[str, str]:
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise HTTPException(
             status_code=500,
-            detail="Serverda SUPABASE_URL yoki SUPABASE_SERVICE_ROLE_KEY sozlanmagan.",
+            detail="Serverda Supabase sozlanmagan.",
         )
     h = {
         "apikey": SUPABASE_SERVICE_ROLE_KEY,
@@ -273,9 +374,10 @@ def _sb_req(
             headers=_sb_headers(prefer),
         )
     if resp.status_code >= 400:
+        print(f"[Supabase ERROR] {method} {path.split('?')[0]} -> {resp.status_code}: {resp.text[:400]}")
         raise HTTPException(
             status_code=502,
-            detail=f"Supabase xatosi ({resp.status_code}): {resp.text[:400]}",
+            detail=f"Ma’lumotlar bazasi xatosi ({resp.status_code}). Birozdan so‘ng qayta urinib ko‘ring.",
         )
     if not resp.text.strip():
         return None
@@ -527,20 +629,25 @@ def log_ai_usage(user_id: str | None, slug: str, model_name: str):
 def consume_one_ai_credit(user_id: str | None):
     if not user_id:
         return
-    try:
-        rows = _sb_req("GET", f"profiles?id=eq.{quote(user_id, safe='')}&select=ai_credits&limit=1")
-        if not isinstance(rows, list) or not rows:
-            return
-        cur = int(rows[0].get("ai_credits") or 0)
-        if cur > 0:
-            _sb_req(
+    q_uid = quote(user_id, safe="")
+    for _ in range(3):
+        try:
+            rows = _sb_req("GET", f"profiles?id=eq.{q_uid}&select=ai_credits&limit=1")
+            if not isinstance(rows, list) or not rows:
+                return
+            cur = int(rows[0].get("ai_credits") or 0)
+            if cur <= 0:
+                return
+            updated = _sb_req(
                 "PATCH",
-                f"profiles?id=eq.{quote(user_id, safe='')}",
+                f"profiles?id=eq.{q_uid}&ai_credits=eq.{cur}",
                 json_body={"ai_credits": cur - 1, "updated_at": now_iso()},
-                prefer="return=minimal",
+                prefer="return=representation",
             )
-    except Exception:
-        pass
+            if isinstance(updated, list) and updated:
+                return
+        except Exception:
+            return
 
 
 def get_current_user(
@@ -567,7 +674,7 @@ def get_current_user(
             **ent,
         }
 
-    # Zaxira: faqat to‘liq ADMIN_API_KEY kiritilgan bo‘lsa (eski UI yoki skriptlar uchun)
+    # Zaxira: faqat ADMIN_API_KEY sozlangan bo‘lsa ishlaydi
     provided_key = (x_admin_key or "").strip()
     if ADMIN_API_KEY and provided_key and hmac.compare_digest(provided_key, ADMIN_API_KEY):
         synth_profile = {
@@ -723,7 +830,7 @@ def sync_project_record(
     if name is not None and name.strip():
         patch["name"] = name.strip()[:120]
     if telegram_chat_id is not None:
-        patch["telegram_chat_id"] = telegram_chat_id.strip() or None
+        patch["telegram_chat_id"] = telegram_chat_id.strip()[:40] or None
     if live_brief is not None:
         patch["live_brief"] = live_brief
     if files is not None:
@@ -902,7 +1009,25 @@ def approve_payment_record(payment_id: int | str, admin_note: str = "") -> tuple
         if credits_add:
             patch["ai_credits"] = int(prof.get("ai_credits") or 0) + credits_add
 
-    _sb_req("PATCH", f"profiles?id=eq.{quote(uid, safe='')}", json_body=patch, prefer="return=minimal")
+    try:
+        _sb_req("PATCH", f"profiles?id=eq.{quote(uid, safe='')}", json_body=patch, prefer="return=minimal")
+    except Exception:
+        # Profil yangilanmay qolsa, foydalanuvchi pulini yo‘qotmasligi uchun pending holatiga qaytaramiz
+        try:
+            _sb_req(
+                "PATCH",
+                f"payments?id=eq.{quote(str(payment_id), safe='')}",
+                json_body={
+                    "status": "pending",
+                    "approved_at": None,
+                    "admin_note": "Profil yangilashda xato yuz berdi — qayta tasdiqlang",
+                },
+                prefer="return=minimal",
+            )
+        except Exception:
+            pass
+        raise
+
     return True, "To‘lov tasdiqlandi va tarif/limit foydalanuvchiga ochildi.", payment
 
 
@@ -1094,17 +1219,8 @@ def terms_page():
 
 @app.get("/api/health")
 def health():
-    return {
-        "ok": True,
-        "service": "Yasa AI",
-        "supabase_configured": bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY),
-        "supabase_anon_configured": bool(SUPABASE_ANON_KEY),
-        "gemini_configured": bool(GEMINI_API_KEY),
-        "telegram_configured": bool(TELEGRAM_BOT_TOKEN),
-        "model": GEMINI_MODEL or "not-set",
-        "auth_required": True,
-        "admin_api_key_enabled": bool(ADMIN_API_KEY),
-    }
+    # Ichki model nomlari va env flaglar tashqariga ochilmaydi (Admin -> Umumiy da ko‘rinadi)
+    return {"ok": True, "service": "Yasa AI"}
 
 
 @app.get("/api/config")
@@ -1200,7 +1316,14 @@ def serve_published_site_file(slug: str, subpath: str, request: Request):
 
 
 @app.post("/api/leads/{slug}")
-def submit_lead(slug: str, body: LeadIn):
+def submit_lead(slug: str, body: LeadIn, request: Request):
+    ip = _client_ip(request)
+    if not _check_rate_limit(f"lead:{ip}:{slug}", 5, 300) or not _check_rate_limit(f"lead_ip:{ip}", 20, 600):
+        return JSONResponse(
+            {"ok": False, "error": "Juda ko‘p so‘rov yuborildi. Birozdan so‘ng qayta urinib ko‘ring."},
+            status_code=429,
+        )
+
     name = body.customer_name.strip()
     phone = body.phone.strip()
     note = (body.note or "").strip()
@@ -1258,17 +1381,20 @@ async def telegram_webhook(
     data = str(cb.get("data") or "")
     msg = cb.get("message") or {}
     chat_id = str((msg.get("chat") or {}).get("id") or "")
-    from_id = str((cb.get("from") or {}).get("id") or "")
     msg_id = msg.get("message_id")
 
     settings = get_platform_settings(force_refresh=True)
     allowed_admin_tg = str(settings.get("admin_telegram_chat_id") or ENV_ADMIN_TG_CHAT_ID or "").strip()
-    if not allowed_admin_tg or (chat_id != allowed_admin_tg and from_id != allowed_admin_tg):
+    if not allowed_admin_tg or chat_id != allowed_admin_tg:
         _tg_call("answerCallbackQuery", json_body={"callback_query_id": cb_id, "text": "Ruxsat yo‘q.", "show_alert": True})
         return {"ok": True}
 
     if data.startswith("pay_ok:") or data.startswith("pay_no:"):
         action, pid = data.split(":", 1)
+        if not _PAYMENT_ID_RE.match(pid):
+            _tg_call("answerCallbackQuery", json_body={"callback_query_id": cb_id, "text": "Noto‘g‘ri buyurtma ID.", "show_alert": True})
+            return {"ok": True}
+
         if action == "pay_ok":
             ok, note_msg, _ = approve_payment_record(pid, admin_note="Telegram orqali tasdiqlandi")
             status_line = "\n\n✅ <b>HOLAT: TASDIQLANDI</b>"
@@ -1280,24 +1406,24 @@ async def telegram_webhook(
 
         if ok and msg_id and chat_id:
             if msg.get("photo"):
-                old_cap = str(msg.get("caption") or "")
+                old_cap = _esc_html(str(msg.get("caption") or "")[:850])
                 _tg_call(
                     "editMessageCaption",
                     json_body={
                         "chat_id": chat_id,
                         "message_id": msg_id,
-                        "caption": (old_cap[:880] + status_line),
+                        "caption": old_cap + status_line,
                         "parse_mode": "HTML",
                     },
                 )
             else:
-                old_txt = str(msg.get("text") or "")
+                old_txt = _esc_html(str(msg.get("text") or "")[:3400])
                 _tg_call(
                     "editMessageText",
                     json_body={
                         "chat_id": chat_id,
                         "message_id": msg_id,
-                        "text": (old_txt[:3500] + status_line),
+                        "text": old_txt + status_line,
                         "parse_mode": "HTML",
                     },
                 )
@@ -1371,6 +1497,16 @@ def create_payment_request(body: PaymentCreateIn, user: dict[str, Any] = Depends
     if not uid:
         raise HTTPException(status_code=400, detail="To‘lov yuborish uchun oddiy akkaunt bilan kiring.")
 
+    if not _check_rate_limit(f"pay:{uid}", 5, 3600):
+        raise HTTPException(status_code=429, detail="1 soat ichida juda ko‘p to‘lov so‘rovi yuborildi. Biroz kuting.")
+
+    pending_now = _sb_count(f"payments?user_id=eq.{quote(uid, safe='')}&status=eq.pending&select=id")
+    if pending_now >= MAX_PENDING_PAYMENTS:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Sizda allaqachon {pending_now} ta tekshirilayotgan to‘lov bor. Avval ular ko‘rib chiqilishini kuting.",
+        )
+
     settings = get_platform_settings()
     plans = settings.get("plans") or {}
     item_code = body.item_code.strip().lower()
@@ -1378,13 +1514,13 @@ def create_payment_request(body: PaymentCreateIn, user: dict[str, Any] = Depends
     if not isinstance(cfg, dict) or not cfg.get("active", True) or int(cfg.get("price_uzs") or 0) <= 0:
         raise HTTPException(status_code=400, detail="Noto‘g‘ri tarif yoki paket tanlandi.")
 
-    receipt_bytes = None
-    receipt_mime = "image/jpeg"
-    receipt_data_url = ""
-    if body.receipt_data_b64.strip():
-        decoded = _decode_receipt_image(body.receipt_data_b64, body.receipt_mime_type)
-        if decoded:
-            receipt_bytes, receipt_mime, receipt_data_url = decoded
+    if not body.receipt_data_b64.strip():
+        raise HTTPException(status_code=400, detail="To‘lov cheki skrinshotini yuklash majburiy.")
+
+    decoded = _decode_receipt_image(body.receipt_data_b64, body.receipt_mime_type)
+    if not decoded:
+        raise HTTPException(status_code=400, detail="To‘lov cheki skrinshotini yuklash majburiy.")
+    receipt_bytes, receipt_mime, receipt_data_url = decoded
 
     order_code = _make_order_code()
     item_type = "pack" if cfg.get("type") == "pack" else "subscription"
@@ -1437,7 +1573,6 @@ def list_projects(
     try:
         rows = _sb_req("GET", query)
     except HTTPException:
-        # Eski schema fallback
         fallback_cols = "slug,name,telegram_chat_id,is_multifile,live_brief,created_at,updated_at"
         if not user.get("is_admin"):
             raise
@@ -1461,44 +1596,54 @@ def create_project(
     user: dict[str, Any] = Depends(get_current_user),
 ):
     uid = user.get("id")
-    if not user.get("is_admin") and uid:
-        used = count_user_projects(uid)
-        limit = int(user.get("max_projects") or 1)
-        if used >= limit:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Sayt yaratish limitingiz to‘ldi ({used}/{limit}). Tarifingizni yangilang yoki «1 ta sayt paketi» oling.",
-            )
+    if uid and not user.get("is_admin"):
+        with _GUARD_LOCK:
+            if uid in _ACTIVE_CREATE_USERS:
+                raise HTTPException(status_code=429, detail="Oldingi loyiha yaratilmoqda, biroz kuting.")
+            _ACTIVE_CREATE_USERS.add(uid)
+    try:
+        if not user.get("is_admin") and uid:
+            used = count_user_projects(uid)
+            limit = int(user.get("max_projects") or 1)
+            if used >= limit:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Sayt yaratish limitingiz to‘ldi ({used}/{limit}). Tarifingizni yangilang yoki «1 ta sayt paketi» oling.",
+                )
 
-    slug = make_unique_slug(body.slug or body.name)
-    record: dict[str, Any] = {
-        "slug": slug,
-        "name": body.name.strip()[:120],
-        "telegram_chat_id": (body.telegram_chat_id or "").strip() or None,
-        "html_code": "",
-        "live_brief": {},
-        "is_multifile": True,
-        "updated_at": now_iso(),
-    }
-    if uid:
-        record["owner_id"] = uid
-        record["is_active"] = True
+        slug = make_unique_slug(body.slug or body.name)
+        record: dict[str, Any] = {
+            "slug": slug,
+            "name": body.name.strip()[:120],
+            "telegram_chat_id": (body.telegram_chat_id or "").strip()[:40] or None,
+            "html_code": "",
+            "live_brief": {},
+            "is_multifile": True,
+            "updated_at": now_iso(),
+        }
+        if uid:
+            record["owner_id"] = uid
+            record["is_active"] = True
 
-    _sb_req("POST", "projects", json_body=record, prefer="return=representation")
-    welcome = (
-        f"Salom! **{body.name.strip()}** loyihasi uchun **Yasa AI** tayyor.\n\n"
-        "Qanday sayt qurmoqchisiz? G‘oyangizni yozing yoki namuna skrinshot tashlang — "
-        "men loyihani toza fayllarga (`index.html`, `css/style.css`, `js/data.js`, `js/app.js`) bo‘lib yaratib beraman."
-    )
-    save_message(slug, "assistant", welcome, [])
-    base = public_base_url(request)
-    return {
-        "ok": True,
-        "slug": slug,
-        "name": record["name"],
-        "site_url": f"{base}/sites/{slug}",
-        "lead_endpoint": f"{base}/api/leads/{slug}",
-    }
+        _sb_req("POST", "projects", json_body=record, prefer="return=representation")
+        welcome = (
+            f"Salom! **{body.name.strip()}** loyihasi uchun **Yasa AI** tayyor.\n\n"
+            "Qanday sayt qurmoqchisiz? G‘oyangizni yozing yoki namuna skrinshot tashlang — "
+            "men loyihani toza fayllarga (`index.html`, `css/style.css`, `js/data.js`, `js/app.js`) bo‘lib yaratib beraman."
+        )
+        save_message(slug, "assistant", welcome, [])
+        base = public_base_url(request)
+        return {
+            "ok": True,
+            "slug": slug,
+            "name": record["name"],
+            "site_url": f"{base}/sites/{slug}",
+            "lead_endpoint": f"{base}/api/leads/{slug}",
+        }
+    finally:
+        if uid and not user.get("is_admin"):
+            with _GUARD_LOCK:
+                _ACTIVE_CREATE_USERS.discard(uid)
 
 
 @app.get("/api/projects/{slug}")
@@ -1559,6 +1704,8 @@ def get_project_workspace(
 @app.patch("/api/projects/{slug}")
 def update_project_meta(slug: str, body: UpdateProjectIn, user: dict[str, Any] = Depends(get_current_user)):
     require_project_access(slug, user)
+    if body.live_brief is not None and len(json.dumps(body.live_brief, ensure_ascii=False).encode("utf-8")) > MAX_BRIEF_BYTES:
+        raise HTTPException(status_code=400, detail="Brief ma’lumoti juda katta.")
     sync_project_record(slug, name=body.name, telegram_chat_id=body.telegram_chat_id, live_brief=body.live_brief)
     return {"ok": True}
 
@@ -1582,7 +1729,13 @@ def save_single_file(slug: str, body: SaveFileIn, request: Request, user: dict[s
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
+    if len(body.content.encode("utf-8")) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=400, detail="Fayl hajmi 500 KB dan oshmasligi kerak.")
+
     files, migrated = load_effective_files(slug, project)
+    if safe_path not in files and len(files) >= MAX_PROJECT_FILES:
+        raise HTTPException(status_code=400, detail=f"Bitta loyihada ko‘pi bilan {MAX_PROJECT_FILES} ta fayl bo‘lishi mumkin.")
+
     if migrated:
         upsert_project_files(slug, files)
     files[safe_path] = body.content
@@ -1627,6 +1780,8 @@ def render_preview(slug: str, body: PreviewIn, request: Request, user: dict[str,
     files, _ = load_effective_files(slug, project)
     if body.draft_files:
         for k, v in body.draft_files.items():
+            if len(str(v).encode("utf-8")) > MAX_FILE_BYTES:
+                continue
             try:
                 files[eng.sanitize_file_path(k)] = v
             except ValueError:
@@ -1671,22 +1826,37 @@ def restore_version(slug: str, version_id: str, request: Request, user: dict[str
     )
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=404, detail="Versiya topilmadi.")
-    snap = rows[0].get("files_snapshot") or {}
-    if not isinstance(snap, dict) or not snap:
+    raw_snap = rows[0].get("files_snapshot") or {}
+    if not isinstance(raw_snap, dict) or not raw_snap:
         raise HTTPException(status_code=400, detail="Versiya snapshot bo‘sh.")
-    _sb_req("DELETE", f"project_files?project_slug=eq.{quote(slug, safe='')}")
-    upsert_project_files(slug, snap)
-    sync_project_record(slug, files=snap)
+
+    clean_snap: dict[str, str] = {}
+    for k, v in raw_snap.items():
+        try:
+            clean_snap[eng.sanitize_file_path(str(k))] = str(v)
+        except ValueError:
+            continue
+    if not clean_snap:
+        raise HTTPException(status_code=400, detail="Versiyada yaroqli fayllar topilmadi.")
+
+    # Xavfsiz ketma-ketlik: avval yangi fayllarni yozamiz, keyin ortiqcha eskisini o‘chiramiz
+    old_files = get_project_files_map(slug)
+    upsert_project_files(slug, clean_snap)
+    for old_path in list(old_files.keys()):
+        if old_path not in clean_snap:
+            delete_project_file_db(slug, old_path)
+
+    sync_project_record(slug, files=clean_snap)
     label = str(rows[0].get("label") or "oldingi versiya")
-    save_message(slug, "assistant", f"↩️ Loyiha **«{label}»** versiyasiga qaytarildi.", sorted(snap.keys()))
+    save_message(slug, "assistant", f"↩️ Loyiha **«{label}»** versiyasiga qaytarildi.", sorted(clean_snap.keys()))
     lead_url = lead_url_for_request(request, slug)
     return {
         "ok": True,
-        "files": snap,
+        "files": clean_snap,
         "messages": list_messages(slug, limit=100),
         "versions": list_versions_meta(slug),
-        "validation": eng.validate_project_files(snap),
-        "preview_html": eng.bundle_preview_html(snap, "index.html", lead_url),
+        "validation": eng.validate_project_files(clean_snap),
+        "preview_html": eng.bundle_preview_html(clean_snap, "index.html", lead_url),
     }
 
 
@@ -1762,6 +1932,17 @@ def admin_overview(admin: dict[str, Any] = Depends(require_admin)):
         "ai_today": ai_today,
         "pending_payments": pending_cnt,
         "total_revenue_uzs": revenue_uzs,
+        "system": {
+            "supabase_configured": bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY),
+            "supabase_anon_configured": bool(SUPABASE_ANON_KEY),
+            "gemini_configured": bool(GEMINI_API_KEY),
+            "telegram_configured": bool(TELEGRAM_BOT_TOKEN),
+            "model": GEMINI_MODEL or "not-set",
+            "admin_api_key_enabled": bool(ADMIN_API_KEY),
+            "public_base_url_env_set": bool(ENV_PUBLIC_BASE_URL),
+            "tg_webhook_secret_env_set": bool(ENV_TG_WEBHOOK_SECRET),
+            "sites_sandbox_csp": SITES_SANDBOX_CSP,
+        },
     }
 
 
@@ -1804,12 +1985,15 @@ def admin_list_users(admin: dict[str, Any] = Depends(require_admin)):
 
 @app.patch("/api/admin/users/{user_id}")
 def admin_update_user(user_id: str, body: AdminUserUpdateIn, admin: dict[str, Any] = Depends(require_admin)):
+    is_self = bool(admin.get("id") and str(admin.get("id")) == str(user_id))
     settings = get_platform_settings()
     plans = settings.get("plans") or {}
     patch: dict[str, Any] = {"updated_at": now_iso()}
     if body.role is not None:
         if body.role not in {"user", "admin"}:
             raise HTTPException(status_code=400, detail="Noto‘g‘ri rol.")
+        if is_self and body.role != "admin":
+            raise HTTPException(status_code=400, detail="O‘zingizning admin huquqingizni olib tashlab bo‘lmaydi.")
         patch["role"] = body.role
     if body.plan is not None:
         if body.plan not in plans:
@@ -1818,12 +2002,21 @@ def admin_update_user(user_id: str, body: AdminUserUpdateIn, admin: dict[str, An
         patch["max_projects"] = int(plans[body.plan].get("max_projects") or 1)
         patch["daily_ai_limit"] = int(plans[body.plan].get("daily_ai_limit") or 10)
     if body.plan_expires_at is not None:
-        patch["plan_expires_at"] = body.plan_expires_at.strip() or None
+        raw_exp = body.plan_expires_at.strip()
+        if raw_exp:
+            parsed_exp = parse_iso_dt(raw_exp)
+            if not parsed_exp:
+                raise HTTPException(status_code=400, detail="Tugash sanasi noto‘g‘ri formatda.")
+            patch["plan_expires_at"] = parsed_exp.isoformat()
+        else:
+            patch["plan_expires_at"] = None
     if body.bonus_projects is not None:
         patch["bonus_projects"] = max(0, int(body.bonus_projects))
     if body.ai_credits is not None:
         patch["ai_credits"] = max(0, int(body.ai_credits))
     if body.is_blocked is not None:
+        if is_self and body.is_blocked:
+            raise HTTPException(status_code=400, detail="O‘zingizni bloklab bo‘lmaydi.")
         patch["is_blocked"] = bool(body.is_blocked)
     _sb_req("PATCH", f"profiles?id=eq.{quote(user_id, safe='')}", json_body=patch, prefer="return=minimal")
     return {"ok": True}
@@ -1870,20 +2063,34 @@ def admin_list_payments(
     status: str = Query(default=""),
     admin: dict[str, Any] = Depends(require_admin),
 ):
-    q = "payments?select=id,order_code,user_id,item_code,item_type,amount_uzs,method,status,receipt_note,admin_note,created_at,approved_at,receipt_url&order=created_at.desc&limit=100"
+    # Xotira tejamkorligi: base64 receipt_url ni ro‘yxat bilan tortib olmaymiz
+    q = "payments?select=id,order_code,user_id,item_code,item_type,amount_uzs,method,status,receipt_note,admin_note,created_at,approved_at&order=created_at.desc&limit=100"
     if status in {"pending", "paid", "rejected"}:
         q += f"&status=eq.{status}"
-    rows = _sb_req("GET", q)
+    rows = _sb_req("GET", q) or []
+
+    has_receipt_ids: set[str] = set()
+    ids = [str(r.get("id")) for r in rows if r.get("id") is not None]
+    if ids:
+        in_ids = ",".join(quote(i, safe="") for i in ids)
+        try:
+            rc_rows = _sb_req(
+                "GET",
+                f"payments?id=in.({in_ids})&or=(receipt_url.like.data:*,receipt_url.like.http*)&select=id",
+            )
+            has_receipt_ids = {str(x.get("id")) for x in (rc_rows or []) if x.get("id") is not None}
+        except HTTPException:
+            has_receipt_ids = set()
+
     profs = _sb_req("GET", "profiles?select=id,email,full_name")
     prof_map = {str(p["id"]): p for p in (profs or [])}
     settings = get_platform_settings()
     plans = settings.get("plans") or {}
     out = []
-    for r in rows or []:
+    for r in rows:
         p = prof_map.get(str(r.get("user_id") or "")) or {}
-        has_rc = bool(r.get("receipt_url"))
-        clean = {k: v for k, v in r.items() if k != "receipt_url"}
-        clean["has_receipt"] = has_rc
+        clean = dict(r)
+        clean["has_receipt"] = str(r.get("id")) in has_receipt_ids
         clean["user_email"] = p.get("email", "—")
         clean["user_name"] = p.get("full_name", "")
         clean["item_title"] = (plans.get(r.get("item_code")) or {}).get("title", r.get("item_code"))
@@ -1927,7 +2134,13 @@ def admin_put_settings(body: AdminSettingsIn, admin: dict[str, Any] = Depends(re
     merged = dict(cur)
     for k, v in upd.items():
         if k == "plans" and isinstance(v, dict):
-            merged["plans"] = {**cur.get("plans", {}), **v}
+            cur_plans = dict(cur.get("plans") or {})
+            for pk, pv in v.items():
+                if isinstance(pv, dict):
+                    base_plan = dict(cur_plans.get(pk) or {})
+                    base_plan.update(pv)
+                    cur_plans[pk] = base_plan
+            merged["plans"] = cur_plans
         else:
             merged[k] = v
     saved = save_platform_settings(merged)
@@ -2014,17 +2227,23 @@ def _decode_images(images: list[ImageIn]) -> list[types.Part]:
     parts: list[types.Part] = []
     for img in images[:MAX_IMAGES]:
         raw = img.data_b64.strip()
-        mime = (img.mime_type or "image/png").strip()
+        mime = (img.mime_type or "image/png").strip().lower()
         if "," in raw and raw.startswith("data:"):
             head, raw = raw.split(",", 1)
-            m = re.match(r"^data:([^;]+);base64", head)
+            m = re.match(r"^data:([^;]+);base64", head, flags=re.I)
             if m:
-                mime = m.group(1)
+                mime = m.group(1).strip().lower()
+        if mime == "image/jpg":
+            mime = "image/jpeg"
+        if mime not in VALID_CHAT_IMAGE_MIMES:
+            continue
         try:
-            data = base64.b64decode(raw, validate=False)
+            data = base64.b64decode(raw, validate=True)
         except Exception:
             continue
         if len(data) == 0 or len(data) > MAX_IMAGE_BYTES:
+            continue
+        if not _validate_image_magic(data, mime):
             continue
         parts.append(types.Part.from_bytes(data=data, mime_type=mime))
     return parts
@@ -2041,337 +2260,376 @@ def studio_chat_stream(
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="Serverda GEMINI_API_KEY sozlanmagan.")
 
-    # Kunlik AI limit va muddatsiz kredit tekshiruvi
-    use_credit = False
     uid = user.get("id")
-    if not user.get("is_admin") and uid:
-        used_today = count_user_ai_today(uid)
-        daily_lim = int(user.get("daily_ai_limit") or 0)
-        credits = int(user.get("ai_credits") or 0)
-        if used_today >= daily_lim:
-            if credits > 0:
-                use_credit = True
-            else:
+    is_admin = bool(user.get("is_admin"))
+    lock_acquired = False
+
+    def _release_lock():
+        nonlocal lock_acquired
+        if lock_acquired and uid:
+            with _GUARD_LOCK:
+                _ACTIVE_CHAT_USERS.discard(uid)
+            lock_acquired = False
+
+    # Parallel tablar orqali limitni aylanib o‘tishni to‘xtatamiz
+    if uid and not is_admin:
+        with _GUARD_LOCK:
+            if uid in _ACTIVE_CHAT_USERS:
                 raise HTTPException(
                     status_code=429,
-                    detail=f"Bugungi AI limitingiz tugadi ({used_today}/{daily_lim}). Davom etish uchun tarifni yangilang yoki paket oling.",
+                    detail="Oldingi AI so‘rovingiz hali bajarilmoqda. Tugashini kuting.",
                 )
+            _ACTIVE_CHAT_USERS.add(uid)
+            lock_acquired = True
 
-    user_msg = (body.message or "").strip()
-    if not user_msg and body.runtime_error:
-        user_msg = f"Preview oynasida xato chiqdi, shuni topib tuzat: {body.runtime_error.get('message', '')}"
-    if not user_msg and body.images:
-        user_msg = "Mana shu skrinshot/rasmdagi uslub va tuzilish asosida zamonaviy sayt yarat."
-    if not user_msg and body.force_build:
-        user_msg = "Tayyor, kelishilgan reja asosida barcha fayllarni hozir qurib ber."
-    if not user_msg:
-        raise HTTPException(status_code=400, detail="Xabar bo‘sh bo‘lishi mumkin emas.")
+    try:
+        use_credit = False
+        if not is_admin and uid:
+            used_today = count_user_ai_today(uid)
+            daily_lim = int(user.get("daily_ai_limit") or 0)
+            credits = int(user.get("ai_credits") or 0)
+            if used_today >= daily_lim:
+                if credits > 0:
+                    use_credit = True
+                else:
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Bugungi AI limitingiz tugadi ({used_today}/{daily_lim}). Davom etish uchun tarifni yangilang yoki paket oling.",
+                    )
 
-    lead_url = lead_url_for_request(request, slug)
-    base_url = public_base_url(request)
-    raw_models = GEMINI_MODEL or "gemini-2.5-flash"
-    model_candidates = [m.strip() for m in raw_models.split(",") if m.strip()]
+        user_msg = (body.message or "").strip()
+        if not user_msg and body.runtime_error:
+            user_msg = f"Preview oynasida xato chiqdi, shuni topib tuzat: {body.runtime_error.get('message', '')}"
+        if not user_msg and body.images:
+            user_msg = "Mana shu skrinshot/rasmdagi uslub va tuzilish asosida zamonaviy sayt yarat."
+        if not user_msg and body.force_build:
+            user_msg = "Tayyor, kelishilgan reja asosida barcha fayllarni hozir qurib ber."
+        if not user_msg:
+            raise HTTPException(status_code=400, detail="Xabar bo‘sh bo‘lishi mumkin emas.")
 
-    files, migrated = load_effective_files(slug, project)
-    had_existing_files = bool(files)
-    old_versions = list_versions_meta(slug, limit=1)
-    live_brief = project.get("live_brief") or {}
-    history_rows = list_messages(slug, limit=16)
+        lead_url = lead_url_for_request(request, slug)
+        base_url = public_base_url(request)
+        raw_models = GEMINI_MODEL or "gemini-2.5-flash"
+        model_candidates = [m.strip() for m in raw_models.split(",") if m.strip()]
 
-    stored_user_text = user_msg
-    if body.selected_element:
-        sel = body.selected_element.get("selector") or body.selected_element.get("tag") or "element"
-        stored_user_text = f"[Tanlangan element: `{sel}`]\n{user_msg}"
-    if body.images:
-        stored_user_text = f"[+{len(body.images)} ta rasm biriktirildi]\n{stored_user_text}"
-    save_message(slug, "user", stored_user_text, [])
+        files, migrated = load_effective_files(slug, project)
+        had_existing_files = bool(files)
+        old_versions = list_versions_meta(slug, limit=1)
+        live_brief = project.get("live_brief") or {}
+        history_rows = list_messages(slug, limit=16)
 
-    history_text = "\n\n".join(
-        f"{'Foydalanuvchi' if r.get('role') == 'user' else 'Yasa AI'}: {str(r.get('content') or '')[:1500]}"
-        for r in history_rows[-14:]
-    )
-    extra_ctx = []
-    if body.selected_element:
-        el = body.selected_element
-        extra_ctx.append(
-            "FOYDALANUVCHI PREVIEW’DAN ANIQ ELEMENTNI TANLADI (Click-to-Edit):\n"
-            f"- Sahifa: {el.get('page', body.active_page)}\n"
-            f"- Teg / selector: {el.get('tag', '')} | {el.get('selector', '')}\n"
-            f"- Matn: {str(el.get('text', ''))[:200]}\n"
-            f"- HTML qismi: {str(el.get('html', ''))[:460]}\n"
-            "Faqat shu element va uning uslubini `<file_patch>` orqali aniq o‘zgartir!"
+        stored_user_text = user_msg
+        if body.selected_element:
+            sel = body.selected_element.get("selector") or body.selected_element.get("tag") or "element"
+            stored_user_text = f"[Tanlangan element: `{sel}`]\n{user_msg}"
+        if body.images:
+            stored_user_text = f"[+{len(body.images)} ta rasm biriktirildi]\n{stored_user_text}"
+        save_message(slug, "user", stored_user_text, [])
+
+        history_text = "\n\n".join(
+            f"{'Foydalanuvchi' if r.get('role') == 'user' else 'Yasa AI'}: {str(r.get('content') or '')[:1500]}"
+            for r in history_rows[-14:]
         )
-    if body.runtime_error:
-        re_err = body.runtime_error
-        extra_ctx.append(
-            "AVTO-TUZATISH (PREVIEW RUNTIME XATOSI):\n"
-            f"- Xato: {str(re_err.get('message', ''))[:400]}\n"
-            f"- Manba: {re_err.get('source', '')} (qator {re_err.get('line', 0)})\n"
-            "Sababini qisqa tushuntirib `<file_patch>` bilan darhol tuzat."
+        extra_ctx = []
+        if body.selected_element:
+            el = body.selected_element
+            extra_ctx.append(
+                "FOYDALANUVCHI PREVIEW’DAN ANIQ ELEMENTNI TANLADI (Click-to-Edit):\n"
+                f"- Sahifa: {el.get('page', body.active_page)}\n"
+                f"- Teg / selector: {el.get('tag', '')} | {el.get('selector', '')}\n"
+                f"- Matn: {str(el.get('text', ''))[:200]}\n"
+                f"- HTML qismi: {str(el.get('html', ''))[:460]}\n"
+                "Faqat shu element va uning uslubini `<file_patch>` orqali aniq o‘zgartir!"
+            )
+        if body.runtime_error:
+            re_err = body.runtime_error
+            extra_ctx.append(
+                "AVTO-TUZATISH (PREVIEW RUNTIME XATOSI):\n"
+                f"- Xato: {str(re_err.get('message', ''))[:400]}\n"
+                f"- Manba: {re_err.get('source', '')} (qator {re_err.get('line', 0)})\n"
+                "Sababini qisqa tushuntirib `<file_patch>` bilan darhol tuzat."
+            )
+        if body.force_build:
+            extra_ctx.append("MUHIM: Foydalanuvchi qurishni tasdiqladi! Savol bermasdan barcha fayllarni DARHOL <file_write> bilan yarat.")
+
+        prompt_text = (
+            f"LOYIHA: {project.get('name', slug)} (slug: {slug})\n"
+            f"LEAD_API_URL: {lead_url}\n"
+            f"FAOL SAHIFA PREVIEW: {body.active_page}\n\n"
+            f"JORIY JONLI BRIF:\n{json.dumps(live_brief, ensure_ascii=False)}\n\n"
+            f"{_build_files_context(files, body.active_page, body.selected_element, body.runtime_error)}\n\n"
+            + ("\n\n".join(extra_ctx) + "\n\n" if extra_ctx else "")
+            + f"SO‘NGGI SUHBAT TARIXI:\n{history_text or '(yangi suhbat)'}\n\n"
+            + f"FOYDALANUVCHINING YANGI XABARI:\n{user_msg}"
         )
-    if body.force_build:
-        extra_ctx.append("MUHIM: Foydalanuvchi qurishni tasdiqladi! Savol bermasdan barcha fayllarni DARHOL <file_write> bilan yarat.")
 
-    prompt_text = (
-        f"LOYIHA: {project.get('name', slug)} (slug: {slug})\n"
-        f"LEAD_API_URL: {lead_url}\n"
-        f"FAOL SAHIFA PREVIEW: {body.active_page}\n\n"
-        f"JORIY JONLI BRIF:\n{json.dumps(live_brief, ensure_ascii=False)}\n\n"
-        f"{_build_files_context(files, body.active_page, body.selected_element, body.runtime_error)}\n\n"
-        + ("\n\n".join(extra_ctx) + "\n\n" if extra_ctx else "")
-        + f"SO‘NGGI SUHBAT TARIXI:\n{history_text or '(yangi suhbat)'}\n\n"
-        + f"FOYDALANUVCHINING YANGI XABARI:\n{user_msg}"
-    )
-
-    image_parts = _decode_images(body.images)
-    contents: Any = image_parts + [prompt_text] if image_parts else prompt_text
+        image_parts = _decode_images(body.images)
+        contents: Any = image_parts + [prompt_text] if image_parts else prompt_text
+    except Exception:
+        _release_lock()
+        raise
 
     def event_stream():
-        prose_parts: list[str] = []
-        changed_files: list[str] = []
-        deleted_files: list[str] = []
-        pending_warnings: list[str] = []
-        quick_options: list[str] = []
-        new_name: str | None = None
-        updated_brief = dict(live_brief)
-        emitted_events: list[str] = []
-        working_files = dict(files)
-        created_any_file = False
-        unfinished_tag = ""
-        hit_max_tokens = False
+        try:
+            prose_parts: list[str] = []
+            changed_files: list[str] = []
+            deleted_files: list[str] = []
+            pending_warnings: list[str] = []
+            quick_options: list[str] = []
+            new_name: str | None = None
+            updated_brief = dict(live_brief)
+            emitted_events: list[str] = []
+            working_files = dict(files)
+            created_any_file = False
+            unfinished_tag = ""
+            hit_max_tokens = False
 
-        def _on_prose(delta: str):
-            prose_parts.append(delta)
-            emitted_events.append(_sse("prose", {"delta": delta}))
+            def _on_prose(delta: str):
+                prose_parts.append(delta)
+                emitted_events.append(_sse("prose", {"delta": delta}))
 
-        def _on_tag_start(tag: str, attrs: dict[str, str]):
-            if tag in ("file_write", "file_patch"):
-                p = attrs.get("path", "")
-                emitted_events.append(_sse("file_start", {"path": p, "mode": "patch" if tag == "file_patch" else "write"}))
-            elif tag == "file_delete":
-                emitted_events.append(_sse("file_start", {"path": attrs.get("path", ""), "mode": "delete"}))
+            def _on_tag_start(tag: str, attrs: dict[str, str]):
+                if tag in ("file_write", "file_patch"):
+                    p = attrs.get("path", "")
+                    emitted_events.append(_sse("file_start", {"path": p, "mode": "patch" if tag == "file_patch" else "write"}))
+                elif tag == "file_delete":
+                    emitted_events.append(_sse("file_start", {"path": attrs.get("path", ""), "mode": "delete"}))
 
-        def _on_tag_progress(tag: str, attrs: dict[str, str], char_len: int):
-            if tag in ("file_write", "file_patch"):
-                emitted_events.append(_sse("file_progress", {"path": attrs.get("path", ""), "chars": char_len}))
+            def _on_tag_progress(tag: str, attrs: dict[str, str], char_len: int):
+                if tag in ("file_write", "file_patch"):
+                    emitted_events.append(_sse("file_progress", {"path": attrs.get("path", ""), "chars": char_len}))
 
-        def _on_tag_end(tag: str, attrs: dict[str, str], content: str):
-            nonlocal updated_brief, quick_options, new_name, created_any_file
-            if tag == "live_brief":
-                try:
-                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
-                    updated_brief = eng.merge_live_brief(updated_brief, json.loads(raw))
-                except Exception:
-                    pass
-                return
-            if tag == "project_meta":
-                try:
-                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
-                    nm = str(json.loads(raw).get("name") or "").strip()
-                    if nm:
-                        new_name = nm
-                except Exception:
-                    pass
-                return
-            if tag == "quick_options":
-                try:
-                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
-                    parsed = json.loads(raw)
-                    if isinstance(parsed, list):
-                        quick_options = [str(x).strip() for x in parsed if str(x).strip()][:3]
-                except Exception:
-                    pass
-                return
-
-            raw_path = attrs.get("path", "")
-            try:
-                safe_path = eng.sanitize_file_path(raw_path)
-            except ValueError as exc:
-                pending_warnings.append(str(exc))
-                emitted_events.append(_sse("file_warning", {"path": raw_path, "message": str(exc)}))
-                return
-
-            if tag == "file_write":
-                clean_code = eng._strip_code_fences(content)
-                working_files[safe_path] = clean_code
-                created_any_file = True
-                if safe_path not in changed_files:
-                    changed_files.append(safe_path)
-                emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "write", "ok": True, "info": f"{len(clean_code.splitlines())} qator"}))
-            elif tag == "file_patch":
-                if safe_path not in working_files:
-                    msg = f"{safe_path} fayli topilmadi, patch qo‘llanmadi."
-                    pending_warnings.append(msg)
-                    emitted_events.append(_sse("file_warning", {"path": safe_path, "message": msg}))
+            def _on_tag_end(tag: str, attrs: dict[str, str], content: str):
+                nonlocal updated_brief, quick_options, new_name, created_any_file
+                if tag == "live_brief":
+                    try:
+                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
+                        updated_brief = eng.merge_live_brief(updated_brief, json.loads(raw))
+                    except Exception:
+                        pass
                     return
-                new_code, applied_cnt, errs = eng.apply_file_patches(working_files[safe_path], content)
-                if applied_cnt > 0:
-                    working_files[safe_path] = new_code
+                if tag == "project_meta":
+                    try:
+                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
+                        nm = str(json.loads(raw).get("name") or "").strip()
+                        if nm:
+                            new_name = nm
+                    except Exception:
+                        pass
+                    return
+                if tag == "quick_options":
+                    try:
+                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
+                        parsed = json.loads(raw)
+                        if isinstance(parsed, list):
+                            quick_options = [str(x).strip() for x in parsed if str(x).strip()][:3]
+                    except Exception:
+                        pass
+                    return
+
+                raw_path = attrs.get("path", "")
+                try:
+                    safe_path = eng.sanitize_file_path(raw_path)
+                except ValueError as exc:
+                    pending_warnings.append(str(exc))
+                    emitted_events.append(_sse("file_warning", {"path": raw_path, "message": str(exc)}))
+                    return
+
+                if tag == "file_write":
+                    clean_code = eng._strip_code_fences(content)
+                    if len(clean_code.encode("utf-8")) > MAX_FILE_BYTES:
+                        msg = f"{safe_path} hajmi 500 KB dan oshib ketdi."
+                        pending_warnings.append(msg)
+                        emitted_events.append(_sse("file_warning", {"path": safe_path, "message": msg}))
+                        return
+                    if safe_path not in working_files and len(working_files) >= MAX_PROJECT_FILES:
+                        msg = f"Loyiha fayllari limiti ({MAX_PROJECT_FILES}) to‘ldi."
+                        pending_warnings.append(msg)
+                        emitted_events.append(_sse("file_warning", {"path": safe_path, "message": msg}))
+                        return
+                    working_files[safe_path] = clean_code
                     created_any_file = True
                     if safe_path not in changed_files:
                         changed_files.append(safe_path)
-                    emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "patch", "ok": True, "info": f"{applied_cnt} ta nuqtali o‘zgarish"}))
-                for err in errs:
-                    w = f"{safe_path}: {err}"
-                    pending_warnings.append(w)
-                    emitted_events.append(_sse("file_warning", {"path": safe_path, "message": w}))
-            elif tag == "file_delete":
-                if safe_path != "index.html" and safe_path in working_files:
-                    del working_files[safe_path]
-                    deleted_files.append(safe_path)
-                    emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "delete", "ok": True, "info": "O‘chirildi"}))
+                    emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "write", "ok": True, "info": f"{len(clean_code.splitlines())} qator"}))
+                elif tag == "file_patch":
+                    if safe_path not in working_files:
+                        msg = f"{safe_path} fayli topilmadi, patch qo‘llanmadi."
+                        pending_warnings.append(msg)
+                        emitted_events.append(_sse("file_warning", {"path": safe_path, "message": msg}))
+                        return
+                    new_code, applied_cnt, errs = eng.apply_file_patches(working_files[safe_path], content)
+                    if applied_cnt > 0:
+                        working_files[safe_path] = new_code
+                        created_any_file = True
+                        if safe_path not in changed_files:
+                            changed_files.append(safe_path)
+                        emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "patch", "ok": True, "info": f"{applied_cnt} ta nuqtali o‘zgarish"}))
+                    for err in errs:
+                        w = f"{safe_path}: {err}"
+                        pending_warnings.append(w)
+                        emitted_events.append(_sse("file_warning", {"path": safe_path, "message": w}))
+                elif tag == "file_delete":
+                    if safe_path != "index.html" and safe_path in working_files:
+                        del working_files[safe_path]
+                        deleted_files.append(safe_path)
+                        emitted_events.append(_sse("file_applied", {"path": safe_path, "mode": "delete", "ok": True, "info": "O‘chirildi"}))
 
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        config = types.GenerateContentConfig(system_instruction=eng.STUDIO_SYSTEM_PROMPT, temperature=0.45)
+            client = genai.Client(api_key=GEMINI_API_KEY)
+            config = types.GenerateContentConfig(system_instruction=eng.STUDIO_SYSTEM_PROMPT, temperature=0.45)
 
-        last_err = None
-        succeeded = False
-        used_model = model_candidates[0]
+            last_err = None
+            succeeded = False
+            used_model = model_candidates[0]
 
-        for model_name in model_candidates:
-            used_model = model_name
-            move_to_next_model = False
-            retry_reason = "vaqtinchalik band"
-            max_attempts = 1 + len(RETRY_DELAYS_503)
+            for model_name in model_candidates:
+                used_model = model_name
+                move_to_next_model = False
+                retry_reason = "vaqtinchalik band"
+                max_attempts = 1 + len(RETRY_DELAYS_503)
 
-            for attempt in range(max_attempts):
-                if attempt == 0:
-                    yield _sse("status", {"text": f"AI ({model_name}) o‘ylamoqda..."})
-                else:
-                    delay = RETRY_DELAYS_503[attempt - 1]
-                    yield _sse("status", {"text": f"{model_name} band ({retry_reason}), {delay} soniyadan keyin qayta urinib ko‘rilmoqda ({attempt}/{len(RETRY_DELAYS_503)})..."})
-                    time.sleep(delay)
+                for attempt in range(max_attempts):
+                    if attempt == 0:
+                        yield _sse("status", {"text": f"AI ({model_name}) o‘ylamoqda..."})
+                    else:
+                        delay = RETRY_DELAYS_503[attempt - 1]
+                        yield _sse("status", {"text": f"{model_name} band ({retry_reason}), {delay} soniyadan keyin qayta urinib ko‘rilmoqda ({attempt}/{len(RETRY_DELAYS_503)})..."})
+                        time.sleep(delay)
 
-                hit_max_tokens = False
-                unfinished_tag = ""
-                emitted_events.clear()
-                filt = eng.VisibleProseFilter(
-                    on_prose=_on_prose,
-                    on_tag_start=_on_tag_start,
-                    on_tag_progress=_on_tag_progress,
-                    on_tag_end=_on_tag_end,
-                )
-                try:
-                    stream = client.models.generate_content_stream(model=model_name, contents=contents, config=config)
-                    for chunk in stream:
-                        cands = getattr(chunk, "candidates", None) or []
-                        for c in cands:
-                            if "MAX_TOKENS" in str(getattr(c, "finish_reason", "") or "").upper():
-                                hit_max_tokens = True
-                        try:
-                            chunk_text = chunk.text or ""
-                        except Exception:
-                            chunk_text = ""
-                        if chunk_text:
-                            filt.feed(chunk_text)
-                            while emitted_events:
-                                yield emitted_events.pop(0)
-                    was_cut, cut_tag = filt.flush()
-                    if was_cut:
-                        unfinished_tag = cut_tag
-                    while emitted_events:
-                        yield emitted_events.pop(0)
-                    succeeded = True
+                    hit_max_tokens = False
+                    unfinished_tag = ""
+                    emitted_events.clear()
+                    filt = eng.VisibleProseFilter(
+                        on_prose=_on_prose,
+                        on_tag_start=_on_tag_start,
+                        on_tag_progress=_on_tag_progress,
+                        on_tag_end=_on_tag_end,
+                    )
+                    try:
+                        stream = client.models.generate_content_stream(model=model_name, contents=contents, config=config)
+                        for chunk in stream:
+                            cands = getattr(chunk, "candidates", None) or []
+                            for c in cands:
+                                if "MAX_TOKENS" in str(getattr(c, "finish_reason", "") or "").upper():
+                                    hit_max_tokens = True
+                            try:
+                                chunk_text = chunk.text or ""
+                            except Exception:
+                                chunk_text = ""
+                            if chunk_text:
+                                filt.feed(chunk_text)
+                                while emitted_events:
+                                    yield emitted_events.pop(0)
+                        was_cut, cut_tag = filt.flush()
+                        if was_cut:
+                            unfinished_tag = cut_tag
+                        while emitted_events:
+                            yield emitted_events.pop(0)
+                        succeeded = True
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        err_upper = str(exc).upper()
+                        is_missing = any(k in err_upper for k in ("404", "NOT_FOUND"))
+                        is_rate_limit = any(k in err_upper for k in ("429", "RESOURCE_EXHAUSTED"))
+                        is_overload = any(k in err_upper for k in ("503", "504", "500", "UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL", "HIGH DEMAND", "OVERLOADED"))
+                        if not prose_parts and not created_any_file:
+                            if is_missing:
+                                yield _sse("status", {"text": f"{model_name} topilmadi (404), zaxira modelga o‘tilmoqda..."})
+                                move_to_next_model = True
+                                break
+                            if is_overload and attempt < len(RETRY_DELAYS_503):
+                                retry_reason = "503 yuklama" if ("503" in err_upper or "UNAVAILABLE" in err_upper or "HIGH DEMAND" in err_upper) else "taym-aut" if ("504" in err_upper or "DEADLINE_EXCEEDED" in err_upper) else "server xatosi"
+                                continue
+                            if is_rate_limit and attempt == 0 and len(RETRY_DELAYS_503) > 0:
+                                retry_reason = "429 limit"
+                                continue
+                            if (is_overload or is_rate_limit) and model_name != model_candidates[-1]:
+                                yield _sse("status", {"text": f"{model_name} hali ham band, zaxira modelga o‘tilmoqda..."})
+                                move_to_next_model = True
+                                break
+                        break
+
+                if succeeded:
                     break
-                except Exception as exc:
-                    last_err = exc
-                    err_upper = str(exc).upper()
-                    is_missing = any(k in err_upper for k in ("404", "NOT_FOUND"))
-                    is_rate_limit = any(k in err_upper for k in ("429", "RESOURCE_EXHAUSTED"))
-                    is_overload = any(k in err_upper for k in ("503", "504", "500", "UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERNAL", "HIGH DEMAND", "OVERLOADED"))
-                    if not prose_parts and not created_any_file:
-                        if is_missing:
-                            yield _sse("status", {"text": f"{model_name} topilmadi (404), zaxira modelga o‘tilmoqda..."})
-                            move_to_next_model = True
-                            break
-                        if is_overload and attempt < len(RETRY_DELAYS_503):
-                            retry_reason = "503 yuklama" if ("503" in err_upper or "UNAVAILABLE" in err_upper or "HIGH DEMAND" in err_upper) else "taym-aut" if ("504" in err_upper or "DEADLINE_EXCEEDED" in err_upper) else "server xatosi"
-                            continue
-                        if is_rate_limit and attempt == 0 and len(RETRY_DELAYS_503) > 0:
-                            retry_reason = "429 limit"
-                            continue
-                        if (is_overload or is_rate_limit) and model_name != model_candidates[-1]:
-                            yield _sse("status", {"text": f"{model_name} hali ham band, zaxira modelga o‘tilmoqda..."})
-                            move_to_next_model = True
-                            break
-                    break
-
-            if succeeded:
+                if move_to_next_model:
+                    continue
                 break
-            if move_to_next_model:
-                continue
-            break
 
-        if not succeeded:
-            yield _sse("error", {"message": f"Gemini API xatosi ({used_model}): {last_err}"})
-            return
-
-        # Faqat muvaffaqiyatli javob bo‘lganda limit/kredit hisoblanadi
-        if uid and not user.get("is_admin"):
-            if use_credit:
-                consume_one_ai_credit(uid)
-            log_ai_usage(uid, slug, used_model)
-
-        if hit_max_tokens or unfinished_tag:
-            warn_msg = f"Javob maksimal uzunlikka yetib to‘xtadi ({unfinished_tag or 'MAX_TOKENS'}). «Davom ettir» deb yozing."
-            pending_warnings.append(warn_msg)
-            yield _sse("file_warning", {"path": unfinished_tag or "stream", "message": warn_msg})
-
-        new_version = None
-        if changed_files or deleted_files:
-            try:
-                if (had_existing_files and not old_versions) or migrated:
-                    save_version_snapshot(slug, "Boshlang‘ich holat", files)
-                if changed_files:
-                    to_save = {p: working_files[p] for p in changed_files if p in working_files}
-                    if migrated and "index.html" in files and "index.html" not in to_save:
-                        to_save["index.html"] = working_files["index.html"]
-                    upsert_project_files(slug, to_save)
-                for dp in deleted_files:
-                    delete_project_file_db(slug, dp)
-                label = user_msg[:60] + ("..." if len(user_msg) > 60 else "")
-                new_version = save_version_snapshot(slug, label, working_files)
-            except Exception as db_exc:
-                yield _sse("error", {"message": f"Fayllarni bazaga saqlashda xato: {db_exc}"})
+            if not succeeded:
+                print(f"[Gemini ERROR] {used_model}: {last_err}")
+                yield _sse("error", {"message": f"AI modelidan javob olinmadi ({used_model}). Birozdan so‘ng qayta urinib ko‘ring."})
                 return
 
-        sync_project_record(
-            slug,
-            name=new_name,
-            live_brief=updated_brief,
-            files=working_files if (changed_files or deleted_files) else None,
-        )
+            # Faqat muvaffaqiyatli javob bo‘lganda limit/kredit hisoblanadi
+            if uid and not is_admin:
+                if use_credit:
+                    consume_one_ai_credit(uid)
+                log_ai_usage(uid, slug, used_model)
 
-        final_prose = "".join(prose_parts).strip()
-        if not final_prose:
-            final_prose = f"Tayyor! O‘zgartirilgan fayllar: {', '.join(changed_files)}." if changed_files else "Tushundim. Yana qanday tafsilot qo‘shamiz?"
-        save_message(slug, "assistant", final_prose, changed_files + deleted_files)
+            if hit_max_tokens or unfinished_tag:
+                warn_msg = f"Javob maksimal uzunlikka yetib to‘xtadi ({unfinished_tag or 'MAX_TOKENS'}). «Davom ettir» deb yozing."
+                pending_warnings.append(warn_msg)
+                yield _sse("file_warning", {"path": unfinished_tag or "stream", "message": warn_msg})
 
-        validation = eng.validate_project_files(working_files) if working_files else {"ok": False, "warnings": [], "html_pages": []}
-        preview_page = body.active_page if body.active_page in working_files else "index.html"
-        preview_html = eng.bundle_preview_html(working_files, preview_page, lead_url) if working_files else ""
+            new_version = None
+            if changed_files or deleted_files:
+                try:
+                    if (had_existing_files and not old_versions) or migrated:
+                        save_version_snapshot(slug, "Boshlang‘ich holat", files)
+                    if changed_files:
+                        to_save = {p: working_files[p] for p in changed_files if p in working_files}
+                        if migrated and "index.html" in files and "index.html" not in to_save:
+                            to_save["index.html"] = working_files["index.html"]
+                        upsert_project_files(slug, to_save)
+                    for dp in deleted_files:
+                        delete_project_file_db(slug, dp)
+                    label = user_msg[:60] + ("..." if len(user_msg) > 60 else "")
+                    new_version = save_version_snapshot(slug, label, working_files)
+                except Exception as db_exc:
+                    print(f"[DB Save ERROR] {slug}: {db_exc}")
+                    yield _sse("error", {"message": "Fayllarni bazaga saqlashda xato yuz berdi."})
+                    return
 
-        yield _sse(
-            "done",
-            {
-                "ok": True,
-                "reply": final_prose,
-                "model": used_model,
-                "project_name": new_name or project.get("name", slug),
-                "live_brief": updated_brief,
-                "quick_options": quick_options,
-                "changed_files": changed_files,
-                "deleted_files": deleted_files,
-                "warnings": pending_warnings,
-                "files": working_files,
-                "versions": list_versions_meta(slug),
-                "new_version_id": new_version.get("id") if new_version else None,
-                "validation": validation,
-                "preview_html": preview_html,
-                "site_url": f"{base_url}/sites/{slug}",
-                "lead_endpoint": lead_url,
-            },
-        )
+            sync_project_record(
+                slug,
+                name=new_name,
+                live_brief=updated_brief,
+                files=working_files if (changed_files or deleted_files) else None,
+            )
+
+            final_prose = "".join(prose_parts).strip()
+            if not final_prose:
+                final_prose = f"Tayyor! O‘zgartirilgan fayllar: {', '.join(changed_files)}." if changed_files else "Tushundim. Yana qanday tafsilot qo‘shamiz?"
+            save_message(slug, "assistant", final_prose, changed_files + deleted_files)
+
+            validation = eng.validate_project_files(working_files) if working_files else {"ok": False, "warnings": [], "html_pages": []}
+            preview_page = body.active_page if body.active_page in working_files else "index.html"
+            preview_html = eng.bundle_preview_html(working_files, preview_page, lead_url) if working_files else ""
+
+            yield _sse(
+                "done",
+                {
+                    "ok": True,
+                    "reply": final_prose,
+                    "model": used_model,
+                    "project_name": new_name or project.get("name", slug),
+                    "live_brief": updated_brief,
+                    "quick_options": quick_options,
+                    "changed_files": changed_files,
+                    "deleted_files": deleted_files,
+                    "warnings": pending_warnings,
+                    "files": working_files,
+                    "versions": list_versions_meta(slug),
+                    "new_version_id": new_version.get("id") if new_version else None,
+                    "validation": validation,
+                    "preview_html": preview_html,
+                    "site_url": f"{base_url}/sites/{slug}",
+                    "lead_endpoint": lead_url,
+                },
+            )
+        finally:
+            _release_lock()
 
     return StreamingResponse(
         event_stream(),
