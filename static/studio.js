@@ -4,7 +4,11 @@
   const MAX_IMAGES = 3;
   const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
   const MAX_RECEIPT_BYTES = 2 * 1024 * 1024;
+  const MAX_FILE_BYTES = 500_000;
+  const MAX_PROJECT_FILES = 40;
   const ALLOWED_EXT = [".html", ".css", ".js", ".json", ".svg", ".txt", ".md"];
+  const ALLOWED_CHAT_IMAGE_MIMES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+  const ALLOWED_RECEIPT_MIMES = ["image/jpeg", "image/png", "image/webp"];
 
   const STATUS_OPTIONS = ["yangi", "bog'lanildi", "yakunlandi", "bekor qilindi"];
   const STATUS_LABELS = {
@@ -38,6 +42,7 @@
 
     projects: [],
     slug: "",
+    openProjectSeq: 0,
     project: null,
     files: {},
     drafts: {},
@@ -80,6 +85,19 @@
     } catch {}
   }
 
+  function safeHttpUrl(url) {
+    const s = String(url || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
+  function utf8Bytes(str) {
+    try {
+      return new TextEncoder().encode(String(str ?? "")).length;
+    } catch {
+      return String(str ?? "").length;
+    }
+  }
+
   function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -101,11 +119,44 @@
     try {
       const opts = dateOnly
         ? { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit" }
-        : { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" };
+        : {
+            timeZone: "Asia/Tashkent",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+          };
       return new Intl.DateTimeFormat("uz-UZ", opts).format(d);
     } catch {
       return d.toISOString().slice(0, dateOnly ? 10 : 16).replace("T", " ");
     }
+  }
+
+  function extractErrorDetail(data, fallback) {
+    if (!data) return fallback;
+    if (typeof data.detail === "string" && data.detail.trim()) return data.detail.trim();
+    if (Array.isArray(data.detail) && data.detail.length) {
+      return data.detail
+        .map((x) => (x && x.msg ? String(x.msg) : String(x)))
+        .slice(0, 2)
+        .join(" · ");
+    }
+    if (typeof data.error === "string" && data.error.trim()) return data.error.trim();
+    return fallback;
+  }
+
+  function readUrlAuthError() {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const h = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const err = q.get("error_description") || h.get("error_description") || q.get("error") || h.get("error");
+      if (err) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return String(err);
+      }
+    } catch {}
+    return "";
   }
 
   function renderMarkdown(raw) {
@@ -157,12 +208,23 @@
     return html;
   }
 
-  function toast(message, type = "info") {
+  function toast(message, type = "info", customMs = 0) {
+    if (!el.toastContainer) return;
+    while (el.toastContainer.children.length >= 4) {
+      el.toastContainer.firstChild.remove();
+    }
     const node = document.createElement("div");
     node.className = `toast ${type}`;
-    node.textContent = message;
+    node.textContent = String(message || "");
+    node.title = "Yopish uchun bosing";
+    node.style.cursor = "pointer";
+    const ms = customMs || (type === "err" ? 6500 : type === "warn" ? 5500 : 4000);
+    const timer = setTimeout(() => node.remove(), ms);
+    node.addEventListener("click", () => {
+      clearTimeout(timer);
+      node.remove();
+    });
     el.toastContainer.appendChild(node);
-    setTimeout(() => node.remove(), 4000);
   }
 
   function openModal(id) {
@@ -196,6 +258,7 @@
     el.authOverlay.classList.remove("hidden");
     el.authLoadingBox.classList.add("hidden");
     el.authMethodsBox.classList.remove("hidden");
+    if (state.supabase) el.googleLoginBtn.disabled = false;
     showAuthError(errMsg);
   }
 
@@ -209,6 +272,18 @@
     return headers;
   }
 
+  async function tryRefreshSupabaseSession() {
+    if (state.authMode !== "supabase" || !state.supabase) return false;
+    try {
+      const { data } = await state.supabase.auth.refreshSession();
+      if (data?.session?.access_token) {
+        state.accessToken = data.session.access_token;
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
   async function apiFetch(url, options = {}) {
     const headers = getAuthHeaders(options.headers || {});
     if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
@@ -216,14 +291,11 @@
     }
     const resp = await fetch(url, { ...options, headers });
 
-    if (resp.status === 401 && state.authMode === "supabase" && state.supabase && !options._retried) {
-      try {
-        const { data } = await state.supabase.auth.refreshSession();
-        if (data?.session?.access_token) {
-          state.accessToken = data.session.access_token;
-          return apiFetch(url, { ...options, _retried: true });
-        }
-      } catch {}
+    if (resp.status === 401 && !options._retried) {
+      const refreshed = await tryRefreshSupabaseSession();
+      if (refreshed) {
+        return apiFetch(url, { ...options, _retried: true });
+      }
     }
 
     if (resp.status === 401) {
@@ -236,7 +308,7 @@
       let detail = `Server xatosi (${resp.status})`;
       try {
         const data = await resp.json();
-        if (data.detail) detail = data.detail;
+        detail = extractErrorDetail(data, detail);
       } catch {}
       const err = new Error(detail);
       err.status = resp.status;
@@ -245,20 +317,61 @@
     return resp;
   }
 
+  function clearWorkspaceDOM() {
+    if (el.adminBtn) el.adminBtn.classList.add("hidden");
+    if (el.accountBtnLabel) el.accountBtnLabel.textContent = "Kabinet";
+    if (el.projectSelect) el.projectSelect.innerHTML = `<option value="">Loyiha yo‘q</option>`;
+    if (el.validationBar) el.validationBar.innerHTML = "";
+    if (el.briefPanel) el.briefPanel.classList.add("hidden");
+    if (el.fileTree) el.fileTree.innerHTML = "";
+    if (el.versionsList) el.versionsList.innerHTML = "";
+    if (el.leadsList) el.leadsList.innerHTML = "";
+    if (el.leadsStats) el.leadsStats.innerHTML = "";
+    if (el.previewFrame) el.previewFrame.srcdoc = "";
+    if (el.previewEmpty) el.previewEmpty.classList.remove("hidden");
+    if (el.previewStage) el.previewStage.classList.add("hidden");
+    if (el.activeFilePath) el.activeFilePath.textContent = "Fayl tanlanmagan";
+    if (el.codeEditor) {
+      el.codeEditor.value = "";
+      el.codeEditor.disabled = true;
+    }
+    if (el.saveFileBtn) el.saveFileBtn.disabled = true;
+    if (el.copyCodeBtn) el.copyCodeBtn.disabled = true;
+    if (el.dirtyDot) el.dirtyDot.classList.add("hidden");
+    if (el.pageSelect) el.pageSelect.classList.add("hidden");
+  }
+
   function resetAuthState() {
+    if (state.abortController) {
+      try {
+        state.abortController.abort();
+      } catch {}
+      state.abortController = null;
+    }
+    state.isStreaming = false;
+    state.openProjectSeq += 1;
     state.authMode = "";
     state.accessToken = "";
     state.me = null;
+    state.adminSettings = null;
+    state.selectedPlanCode = "";
+    state.receiptPayload = null;
     state.workspaceInitialized = false;
     state.projects = [];
     state.slug = "";
     state.project = null;
     state.files = {};
     state.drafts = {};
+    state.activeFile = "";
+    state.activePage = "index.html";
     state.previewHtml = "";
     state.messages = [];
-    el.adminBtn.classList.add("hidden");
-    el.accountBtnLabel.textContent = "Kabinet";
+    state.versions = [];
+    state.leads = [];
+    state.liveBrief = {};
+    state.validation = { ok: false, warnings: [], html_pages: [] };
+    resetTransientState();
+    clearWorkspaceDOM();
   }
 
   // ---------------- BOOTSTRAP & AUTH ---------------- //
@@ -268,10 +381,12 @@
     el.authLoadingBox.classList.remove("hidden");
     el.authMethodsBox.classList.add("hidden");
 
+    const urlAuthErr = readUrlAuthError();
+
     try {
       const resp = await fetch("/api/config");
       state.config = await resp.json();
-    } catch (err) {
+    } catch {
       el.authLoadingBox.classList.add("hidden");
       el.authMethodsBox.classList.remove("hidden");
       showAuthError("Server bilan aloqa o‘rnatilmadi. Sahifani yangilab ko‘ring.");
@@ -282,9 +397,15 @@
       el.legacyKeyDetails.classList.remove("hidden");
     }
 
-    if (!state.config.auth_enabled || !window.supabase) {
+    if (!state.config.auth_enabled) {
       el.authConfigWarning.textContent =
         "Supabase Auth sozlanmagan (SUPABASE_ANON_KEY yo‘q). Admin API kaliti orqali kirishingiz mumkin.";
+      el.authConfigWarning.classList.remove("hidden");
+      el.googleLoginBtn.disabled = true;
+      el.sendOtpBtn.disabled = true;
+    } else if (!window.supabase) {
+      el.authConfigWarning.textContent =
+        "Supabase kutubxonasi yuklanmadi. Internet aloqasini yoki reklama bloklovchini tekshirib, sahifani yangilang.";
       el.authConfigWarning.classList.remove("hidden");
       el.googleLoginBtn.disabled = true;
       el.sendOtpBtn.disabled = true;
@@ -336,7 +457,7 @@
       }
     }
 
-    showAuthOverlay();
+    showAuthOverlay(urlAuthErr ? `Kirishda xatolik: ${urlAuthErr}` : "");
   }
 
   async function initAuthenticatedWorkspace() {
@@ -383,8 +504,9 @@
     const usage = state.me.usage || {};
     const payments = state.me.payments || [];
 
-    if (u.avatar_url && /^https?:\/\//i.test(u.avatar_url)) {
-      el.accAvatar.innerHTML = `<img src="${esc(u.avatar_url)}" alt="avatar" />`;
+    const avatarUrl = safeHttpUrl(u.avatar_url);
+    if (avatarUrl) {
+      el.accAvatar.innerHTML = `<img src="${esc(avatarUrl)}" alt="avatar" referrerpolicy="no-referrer" />`;
     } else {
       el.accAvatar.textContent = String(u.full_name || u.email || "Y").slice(0, 1).toUpperCase();
     }
@@ -448,6 +570,7 @@
 
   async function openAccountModal() {
     openModal("accountModal");
+    if (state.me) renderAccountModal();
     try {
       await loadMyAccount();
       renderAccountModal();
@@ -537,15 +660,18 @@
     el.billPlanPrice.textContent = fmtUzs(plan.price_uzs);
 
     const pInfo = state.paymentInfo || {};
-    if (pInfo.configured && pInfo.card_number) {
+    const cardReady = !!(pInfo.configured && pInfo.card_number);
+    if (cardReady) {
       el.billCardBox.classList.remove("hidden");
       el.billCardMissing.classList.add("hidden");
       el.billBankName.textContent = pInfo.bank_name || "Uzcard / Humo";
       el.billCardNumber.textContent = pInfo.card_number;
       el.billCardHolder.textContent = pInfo.card_holder ? `Karta egasi: ${pInfo.card_holder}` : "";
+      el.billSubmitBtn.disabled = false;
     } else {
       el.billCardBox.classList.add("hidden");
       el.billCardMissing.classList.remove("hidden");
+      el.billSubmitBtn.disabled = true;
     }
 
     el.billingPlansStep.classList.add("hidden");
@@ -581,13 +707,33 @@
     try {
       const resp = await apiFetch("/api/admin/overview");
       const d = await resp.json();
-      el.adminOverviewStats.innerHTML = `
+      let html = `
         <div class="stat-card"><div class="stat-label">Foydalanuvchilar</div><div class="stat-val">${d.users_count ?? 0}</div></div>
         <div class="stat-card"><div class="stat-label">Saytlar (loyihalar)</div><div class="stat-val">${d.projects_count ?? 0}</div></div>
         <div class="stat-card"><div class="stat-label">Arizalar</div><div class="stat-val">${d.leads_count ?? 0}</div></div>
         <div class="stat-card"><div class="stat-label">Bugungi AI so‘rovlar</div><div class="stat-val" style="color:#67e8f9;">${d.ai_today ?? 0}</div></div>
         <div class="stat-card"><div class="stat-label">Kutilayotgan to‘lovlar</div><div class="stat-val" style="color:#fcd34d;">${d.pending_payments ?? 0}</div></div>
         <div class="stat-card"><div class="stat-label">Jami tushum</div><div class="stat-val" style="color:#6ee7b7;font-size:1.05rem;">${esc(fmtUzs(d.total_revenue_uzs ?? 0))}</div></div>`;
+
+      const sys = d.system || null;
+      if (sys) {
+        const pill = (ok, label) =>
+          `<span class="badge ${ok ? "badge-ok" : "badge-warn"}">${ok ? "✓" : "!"} ${esc(label)}</span>`;
+        html += `
+          <div class="stat-card" style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <span class="stat-label" style="margin-right:4px;">Tizim:</span>
+            <span class="badge badge-info">Model: ${esc(sys.model || "-")}</span>
+            ${pill(sys.supabase_configured, "Supabase")}
+            ${pill(sys.supabase_anon_configured, "Auth Anon")}
+            ${pill(sys.gemini_configured, "Gemini")}
+            ${pill(sys.telegram_configured, "Telegram")}
+            ${pill(sys.public_base_url_env_set, "PUBLIC_BASE_URL")}
+            ${pill(sys.tg_webhook_secret_env_set, "Webhook Secret")}
+            ${pill(sys.sites_sandbox_csp, "Sandbox CSP")}
+            ${sys.admin_api_key_enabled ? '<span class="badge badge-warn">! ADMIN_API_KEY faol</span>' : ""}
+          </div>`;
+      }
+      el.adminOverviewStats.innerHTML = html;
     } catch (err) {
       toast(err.message, "err");
     }
@@ -650,8 +796,9 @@
               loadAdminPayments();
               loadAdminOverview();
             } catch (err) {
-              okBtn.disabled = false;
               toast(err.message, "err");
+              if (err.status === 409) loadAdminPayments();
+              else okBtn.disabled = false;
             }
           });
 
@@ -670,8 +817,9 @@
               loadAdminPayments();
               loadAdminOverview();
             } catch (err) {
-              noBtn.disabled = false;
               toast(err.message, "err");
+              if (err.status === 409) loadAdminPayments();
+              else noBtn.disabled = false;
             }
           });
 
@@ -688,13 +836,17 @@
 
   async function viewReceipt(paymentId) {
     openModal("receiptModal");
+    el.receiptImg.src = "";
     el.receiptImg.classList.add("hidden");
+    el.receiptEmpty.textContent = "Chek rasmi yuklanmagan.";
     el.receiptEmpty.classList.add("hidden");
     try {
       const resp = await apiFetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/receipt`);
       const data = await resp.json();
-      const src = String(data.receipt_url || "");
-      if (src.startsWith("data:image/") || src.startsWith("https://")) {
+      const src = String(data.receipt_url || "").trim();
+      const isSafeData = /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(src);
+      const isSafeHttps = /^https:\/\//i.test(src);
+      if (isSafeData || isSafeHttps) {
         el.receiptImg.src = src;
         el.receiptImg.classList.remove("hidden");
       } else {
@@ -706,6 +858,15 @@
     }
   }
 
+  function getSubscriptionPlanCodes() {
+    const codes = new Set(["free", "start", "pro"]);
+    const settingsPlans = state.adminSettings?.plans || {};
+    Object.entries(settingsPlans).forEach(([k, v]) => {
+      if (v && v.type !== "pack") codes.add(k);
+    });
+    return Array.from(codes);
+  }
+
   async function loadAdminUsers() {
     try {
       const resp = await apiFetch("/api/admin/users");
@@ -715,8 +876,11 @@
         el.admUsersList.innerHTML = `<div class="muted">Foydalanuvchilar topilmadi.</div>`;
         return;
       }
+      const myId = state.me?.user?.id || "";
+      const subPlans = getSubscriptionPlanCodes();
       el.admUsersList.innerHTML = "";
       users.forEach((u) => {
+        const isSelf = !!(myId && String(u.id) === String(myId));
         const expDate = u.plan_expires_at ? String(u.plan_expires_at).slice(0, 10) : "";
         const card = document.createElement("div");
         card.className = "item-card";
@@ -724,7 +888,7 @@
         card.innerHTML = `
           <div style="width:100%;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div>
-              <strong>${esc(u.full_name || "Foydalanuvchi")}</strong>
+              <strong>${esc(u.full_name || "Foydalanuvchi")}</strong>${isSelf ? ' <span class="badge badge-info">Siz</span>' : ""}
               <span class="muted"> · ${esc(u.email || "-")}</span>
             </div>
             <div class="muted">
@@ -740,13 +904,17 @@
         roleSel.className = "select";
         roleSel.innerHTML = `<option value="user">user</option><option value="admin">admin</option>`;
         roleSel.value = u.role || "user";
+        if (isSelf) {
+          roleSel.disabled = true;
+          roleSel.title = "O‘zingizning admin huquqingizni olib tashlab bo‘lmaydi";
+        }
 
         const planSel = document.createElement("select");
         planSel.className = "select";
-        planSel.innerHTML = ["free", "start", "pro"]
-          .map((k) => `<option value="${k}">${k.toUpperCase()}</option>`)
+        planSel.innerHTML = subPlans
+          .map((k) => `<option value="${esc(k)}">${esc(k.toUpperCase())}</option>`)
           .join("");
-        planSel.value = ["free", "start", "pro"].includes(u.plan) ? u.plan : "free";
+        planSel.value = subPlans.includes(u.plan) ? u.plan : "free";
 
         const expInput = document.createElement("input");
         expInput.type = "date";
@@ -777,6 +945,10 @@
         const blkChk = document.createElement("input");
         blkChk.type = "checkbox";
         blkChk.checked = !!u.is_blocked;
+        if (isSelf) {
+          blkChk.disabled = true;
+          blkLabel.title = "O‘zingizni bloklab bo‘lmaydi";
+        }
         blkLabel.appendChild(blkChk);
         blkLabel.append(" Blok");
 
@@ -788,16 +960,19 @@
           saveBtn.disabled = true;
           try {
             const isoExp = expInput.value ? `${expInput.value}T23:59:59+05:00` : "";
+            const body = {
+              plan: planSel.value,
+              plan_expires_at: isoExp,
+              bonus_projects: Math.max(0, Math.floor(Number(bonusInput.value || 0))),
+              ai_credits: Math.max(0, Math.floor(Number(credInput.value || 0))),
+            };
+            if (!isSelf) {
+              body.role = roleSel.value;
+              body.is_blocked = blkChk.checked;
+            }
             await apiFetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
               method: "PATCH",
-              body: JSON.stringify({
-                role: roleSel.value,
-                plan: planSel.value,
-                plan_expires_at: isoExp,
-                bonus_projects: Number(bonusInput.value || 0),
-                ai_credits: Number(credInput.value || 0),
-                is_blocked: blkChk.checked,
-              }),
+              body: JSON.stringify(body),
             });
             toast("Foydalanuvchi yangilandi.", "ok");
             loadAdminUsers();
@@ -828,6 +1003,7 @@
       }
       el.admProjectsList.innerHTML = "";
       rows.forEach((p) => {
+        const siteUrl = safeHttpUrl(p.site_url);
         const card = document.createElement("div");
         card.className = "item-card";
         card.style.flexDirection = "column";
@@ -839,7 +1015,7 @@
               <div class="item-meta">Egasi: ${esc(p.owner_email || "—")} · ${esc(formatDate(p.updated_at || p.created_at))}</div>
             </div>
             <div class="row-gap">
-              <a class="btn btn-secondary btn-xs" href="${esc(p.site_url)}" target="_blank" rel="noopener">↗ Sayt</a>
+              ${siteUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(siteUrl)}" target="_blank" rel="noopener">↗ Sayt</a>` : ""}
             </div>
           </div>`;
 
@@ -930,12 +1106,12 @@
           </div>
           <label class="tiny-label"><span>Nomi</span><input class="input" data-field="title" value="${esc(cfg.title || "")}" /></label>
           <div class="plan-edit-grid">
-            <label class="tiny-label"><span>Narx (so‘m)</span><input class="input" type="number" data-field="price_uzs" value="${esc(cfg.price_uzs ?? 0)}" /></label>
-            <label class="tiny-label"><span>Muddat (kun)</span><input class="input" type="number" data-field="duration_days" value="${esc(cfg.duration_days ?? 0)}" /></label>
-            <label class="tiny-label"><span>Max sayt</span><input class="input" type="number" data-field="max_projects" value="${esc(cfg.max_projects ?? 0)}" /></label>
-            <label class="tiny-label"><span>Kunlik AI</span><input class="input" type="number" data-field="daily_ai_limit" value="${esc(cfg.daily_ai_limit ?? 0)}" /></label>
-            <label class="tiny-label"><span>Bonus sayt</span><input class="input" type="number" data-field="bonus_projects" value="${esc(cfg.bonus_projects ?? 0)}" /></label>
-            <label class="tiny-label"><span>AI kredit</span><input class="input" type="number" data-field="ai_credits" value="${esc(cfg.ai_credits ?? 0)}" /></label>
+            <label class="tiny-label"><span>Narx (so‘m)</span><input class="input" type="number" min="0" data-field="price_uzs" value="${esc(cfg.price_uzs ?? 0)}" /></label>
+            <label class="tiny-label"><span>Muddat (kun)</span><input class="input" type="number" min="0" data-field="duration_days" value="${esc(cfg.duration_days ?? 0)}" /></label>
+            <label class="tiny-label"><span>Max sayt</span><input class="input" type="number" min="0" data-field="max_projects" value="${esc(cfg.max_projects ?? 0)}" /></label>
+            <label class="tiny-label"><span>Kunlik AI</span><input class="input" type="number" min="0" data-field="daily_ai_limit" value="${esc(cfg.daily_ai_limit ?? 0)}" /></label>
+            <label class="tiny-label"><span>Bonus sayt</span><input class="input" type="number" min="0" data-field="bonus_projects" value="${esc(cfg.bonus_projects ?? 0)}" /></label>
+            <label class="tiny-label"><span>AI kredit</span><input class="input" type="number" min="0" data-field="ai_credits" value="${esc(cfg.ai_credits ?? 0)}" /></label>
           </div>
           <label class="tiny-label"><span>Tavsif</span><input class="input" data-field="description" value="${esc(cfg.description || "")}" /></label>
         `;
@@ -961,8 +1137,14 @@
       else if (state.projects.length > 0) await openProject(state.projects[0].slug);
       else {
         updateHeaderControls();
+        renderLiveBrief();
+        renderValidationBar();
+        renderPageSelect();
+        renderFileTree();
+        renderEditor();
         renderMessages();
         renderPreview();
+        renderVersions();
       }
     }
   }
@@ -973,10 +1155,10 @@
       return;
     }
     el.projectSelect.innerHTML = state.projects
-      .map(
-        (p) =>
-          `<option value="${esc(p.slug)}" ${p.slug === state.slug ? "selected" : ""}>${esc(p.name)} (${esc(p.slug)})</option>`
-      )
+      .map((p) => {
+        const pausedTag = p.is_active === false ? " [To‘xtatilgan]" : "";
+        return `<option value="${esc(p.slug)}" ${p.slug === state.slug ? "selected" : ""}>${esc(p.name)} (${esc(p.slug)})${pausedTag}</option>`;
+      })
       .join("");
   }
 
@@ -986,6 +1168,7 @@
       state.abortController.abort();
       state.abortController = null;
     }
+    const reqSeq = ++state.openProjectSeq;
     state.slug = slug;
     safeSet(LAST_SLUG_STORAGE, slug);
     resetTransientState();
@@ -993,6 +1176,8 @@
     try {
       const resp = await apiFetch(`/api/projects/${encodeURIComponent(slug)}`);
       const data = await resp.json();
+      if (reqSeq !== state.openProjectSeq) return; // Tez almashtirilgan eski so‘rov
+
       state.project = data.project;
       if (state.project && !state.projects.some((p) => p.slug === state.project.slug)) {
         state.projects.unshift(state.project);
@@ -1024,6 +1209,7 @@
         toast("Eski saytingiz avtomatik ravishda index.html sifatida ochildi.", "info");
       }
     } catch (err) {
+      if (reqSeq !== state.openProjectSeq) return;
       if (err.message !== "401 Unauthorized") toast(`Loyihani ochishda xato: ${err.message}`, "err");
     }
   }
@@ -1055,10 +1241,11 @@
   function updateHeaderControls() {
     const hasProj = !!state.project;
     const hasFiles = Object.keys(state.files).length > 0;
+    const liveUrl = hasProj ? safeHttpUrl(state.project.site_url) : "";
     el.projectSettingsBtn.disabled = !hasProj;
     el.exportZipBtn.disabled = !hasFiles;
-    if (hasProj && hasFiles && state.project.site_url) {
-      el.openLiveBtn.href = state.project.site_url;
+    if (hasProj && hasFiles && liveUrl) {
+      el.openLiveBtn.href = liveUrl;
       el.openLiveBtn.classList.remove("disabled");
     } else {
       el.openLiveBtn.href = "#";
@@ -1072,7 +1259,10 @@
   function hasBriefData(b) {
     if (!b || typeof b !== "object") return false;
     return !!(
-      b.loyiha_nomi || b.soha || b.uslub || b.eslatmalar ||
+      b.loyiha_nomi ||
+      b.soha ||
+      b.uslub ||
+      b.eslatmalar ||
       (Array.isArray(b.bolimlar) && b.bolimlar.length) ||
       (Array.isArray(b.funksiyalar) && b.funksiyalar.length)
     );
@@ -1216,7 +1406,11 @@
   function addImageFiles(fileList) {
     const arr = Array.from(fileList || []);
     for (const file of arr) {
-      if (!file.type.startsWith("image/")) continue;
+      const mime = String(file.type || "").toLowerCase();
+      if (!ALLOWED_CHAT_IMAGE_MIMES.includes(mime)) {
+        toast("Faqat JPG, PNG, WEBP yoki GIF rasm biriktirish mumkin.", "warn");
+        continue;
+      }
       if (state.pendingImages.length >= MAX_IMAGES) {
         toast(`Ko‘pi bilan ${MAX_IMAGES} ta rasm biriktirish mumkin.`, "warn");
         break;
@@ -1228,7 +1422,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         state.pendingImages.push({
-          mime_type: file.type || "image/png",
+          mime_type: mime === "image/jpg" ? "image/jpeg" : mime,
           data_b64: String(reader.result || ""),
           name: file.name || "image.png",
         });
@@ -1239,6 +1433,7 @@
   }
 
   function renderImageBar() {
+    if (!el.imagePreviewBar) return;
     if (!state.pendingImages.length) {
       el.imagePreviewBar.classList.add("hidden");
       el.imagePreviewBar.innerHTML = "";
@@ -1262,6 +1457,22 @@
     });
   }
 
+  async function fetchChatWithRefresh(url, bodyObj, signal, retried = false) {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(bodyObj),
+      signal,
+    });
+    if (resp.status === 401 && !retried) {
+      const refreshed = await tryRefreshSupabaseSession();
+      if (refreshed) {
+        return fetchChatWithRefresh(url, bodyObj, signal, true);
+      }
+    }
+    return resp;
+  }
+
   async function sendChatMessage({ text = "", forceBuild = false, runtimeError = null } = {}) {
     if (!state.slug) {
       openModal("newProjectModal");
@@ -1273,7 +1484,8 @@
     }
 
     const msgText = String(text || el.chatInput.value || "").trim();
-    const imagesToSend = state.pendingImages.map((i) => ({
+    const rawImages = [...state.pendingImages];
+    const imagesToSend = rawImages.map((i) => ({
       mime_type: i.mime_type,
       data_b64: i.data_b64,
     }));
@@ -1286,6 +1498,7 @@
       (forceBuild ? "Tayyor, barcha fayllarni hozir yaratib ber." : "Shu rasm asosida sayt yarat.");
 
     const selectedEl = state.selectedElement;
+    const prevQuickOpts = [...state.quickOptions];
     el.chatInput.value = "";
     state.pendingImages = [];
     state.quickOptions = [];
@@ -1296,7 +1509,7 @@
 
     const userMsgObj = { role: "user", content: displayText, changed_files: [] };
     state.messages.push(userMsgObj);
-    appendMessageNode(userMsgObj);
+    const userNode = appendMessageNode(userMsgObj);
 
     const liveWrap = document.createElement("div");
     liveWrap.className = "msg msg-assistant";
@@ -1314,8 +1527,25 @@
     el.chatMessages.appendChild(liveWrap);
     scrollChatBottom();
 
+    const restoreDraft = () => {
+      if (!el.chatInput.value && msgText) el.chatInput.value = msgText;
+      if (!state.pendingImages.length && rawImages.length) {
+        state.pendingImages = rawImages;
+        renderImageBar();
+      }
+      if (!state.selectedElement && selectedEl) {
+        state.selectedElement = selectedEl;
+        renderSelectedElement();
+      }
+      if (!state.quickOptions.length && prevQuickOpts.length) {
+        state.quickOptions = prevQuickOpts;
+      }
+    };
+
     const opChips = new Map();
     let proseAcc = "";
+    let gotTerminalEvent = false;
+    let streamStarted = false;
 
     state.isStreaming = true;
     state.abortController = new AbortController();
@@ -1324,19 +1554,18 @@
     el.sendBtn.classList.add("btn-danger");
 
     try {
-      const resp = await fetch(`/api/projects/${encodeURIComponent(state.slug)}/chat`, {
-        method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
+      const resp = await fetchChatWithRefresh(
+        `/api/projects/${encodeURIComponent(state.slug)}/chat`,
+        {
           message: msgText,
           images: imagesToSend,
           selected_element: selectedEl,
           runtime_error: runtimeError,
           active_page: state.activePage,
           force_build: forceBuild,
-        }),
-        signal: state.abortController.signal,
-      });
+        },
+        state.abortController.signal
+      );
 
       if (resp.status === 401) {
         resetAuthState();
@@ -1347,15 +1576,27 @@
         let errTxt = `Server xatosi (${resp.status})`;
         try {
           const j = await resp.json();
-          if (j.detail) errTxt = j.detail;
+          errTxt = extractErrorDetail(j, errTxt);
         } catch {}
+        userNode.remove();
+        liveWrap.remove();
+        state.messages.pop();
+        restoreDraft();
+
         if (resp.status === 429) {
           toast(errTxt, "warn");
-          openBillingModal();
+          if (/limit/i.test(errTxt)) openBillingModal();
+        } else {
+          toast(errTxt, "err");
         }
-        throw new Error(errTxt);
+        return;
       }
 
+      if (!resp.body) {
+        throw new Error("Serverdan oqim (stream) kelmadi.");
+      }
+
+      streamStarted = true;
       const reader = resp.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let sseBuf = "";
@@ -1408,10 +1649,12 @@
           wChip.textContent = `⚠ ${payload.message || payload.path}`;
           liveOps.appendChild(wChip);
         } else if (eventName === "error") {
+          gotTerminalEvent = true;
           toast(payload.message || "AI xatosi", "err");
           statusLine.textContent = payload.message || "Xatolik yuz berdi";
           liveBubble.innerHTML = renderMarkdown(proseAcc || `**Xatolik:** ${payload.message || "Noma’lum xato"}`);
         } else if (eventName === "done") {
+          gotTerminalEvent = true;
           statusLine.remove();
           liveBubble.innerHTML = renderMarkdown(payload.reply || proseAcc);
           state.messages.push({
@@ -1475,13 +1718,28 @@
           }
         }
       }
+
+      if (!gotTerminalEvent) {
+        statusLine.textContent = "Aloqa uzildi.";
+        liveBubble.innerHTML = renderMarkdown(
+          proseAcc || "*Server bilan aloqa uzildi. Javob to‘liq kelmadi — qayta urinib ko‘ring.*"
+        );
+        toast("Aloqa uzildi. Qayta urinib ko‘ring.", "warn");
+      }
     } catch (err) {
       if (err.name === "AbortError") {
         statusLine.textContent = "To‘xtatildi.";
         liveBubble.innerHTML = renderMarkdown(proseAcc || "*Generatsiya to‘xtatildi.*");
       } else if (err.message !== "401 Unauthorized") {
-        statusLine.textContent = "Xatolik.";
-        liveBubble.innerHTML = renderMarkdown(`**Xatolik:** ${err.message}`);
+        if (!streamStarted) {
+          userNode.remove();
+          liveWrap.remove();
+          state.messages.pop();
+          restoreDraft();
+        } else {
+          statusLine.textContent = "Xatolik.";
+          liveBubble.innerHTML = renderMarkdown(`**Xatolik:** ${err.message}`);
+        }
         toast(err.message, "err");
       }
     } finally {
@@ -1497,6 +1755,7 @@
   // ---------------- PREVIEW ---------------- //
 
   function renderPageSelect() {
+    if (!el.pageSelect) return;
     const pages = Object.keys(state.files).filter((p) => p.endsWith(".html")).sort();
     if (pages.length <= 1) {
       el.pageSelect.classList.add("hidden");
@@ -1541,10 +1800,11 @@
   }
 
   function updateSelectModeUI() {
+    if (!el.selectModeBtn) return;
     el.selectModeBtn.classList.toggle("active-toggle", state.selectMode);
     el.selectModeBtn.textContent = state.selectMode ? "⌖ Tanlanmoqda..." : "⌖ Tanlash";
     try {
-      el.previewFrame.contentWindow?.postMessage({ type: "set_select_mode", enabled: state.selectMode }, "*");
+      el.previewFrame?.contentWindow?.postMessage({ type: "set_select_mode", enabled: state.selectMode }, "*");
     } catch {}
   }
 
@@ -1626,6 +1886,10 @@
     const p = state.activeFile;
     if (!state.slug || !p) return;
     const content = el.codeEditor.value;
+    if (utf8Bytes(content) > MAX_FILE_BYTES) {
+      toast("Fayl hajmi 500 KB dan oshmasligi kerak.", "warn");
+      return;
+    }
     el.saveFileBtn.disabled = true;
     try {
       const resp = await apiFetch(`/api/projects/${encodeURIComponent(state.slug)}/files`, {
@@ -1634,10 +1898,12 @@
       });
       const data = await resp.json();
       state.files[p] = content;
-      delete state.drafts[p];
+      if (state.drafts[p] === content) {
+        delete state.drafts[p];
+      }
       state.versions = data.versions || state.versions;
       state.validation = data.validation || state.validation;
-      if (state.activePage === "index.html") {
+      if (state.activePage === "index.html" && Object.keys(state.drafts).length === 0) {
         state.previewHtml = data.preview_html || state.previewHtml;
         renderPreview();
       } else {
@@ -1829,15 +2095,21 @@
     });
   }
 
+  function escapeCsvCell(v) {
+    let s = String(v ?? "");
+    // Excel/Sheets formula injection himoyasi
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
   function exportLeadsCsv() {
     const rows = getFilteredLeads();
     if (!rows.length) return toast("Eksport qilish uchun ariza yo‘q.", "warn");
-    const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [["ID", "Loyiha", "Ism", "Telefon", "Izoh", "Holat", "Sana"].map(cell).join(",")];
+    const lines = [["ID", "Loyiha", "Ism", "Telefon", "Izoh", "Holat", "Sana"].map(escapeCsvCell).join(",")];
     rows.forEach((l) => {
       lines.push(
         [l.id, l.project_slug, l.customer_name, l.phone, l.note, l.status, formatDate(l.created_at)]
-          .map(cell)
+          .map(escapeCsvCell)
           .join(",")
       );
     });
@@ -1877,6 +2149,13 @@
   // ---------------- EVENTS ---------------- //
 
   function bindEvents() {
+    window.addEventListener("beforeunload", (e) => {
+      if (state.isStreaming || Object.keys(state.drafts).length > 0) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
     // Google OAuth
     el.googleLoginBtn.addEventListener("click", async () => {
       if (!state.supabase) return;
@@ -2011,7 +2290,8 @@
       el.billingPlansStep.classList.remove("hidden");
     });
     el.billCopyCardBtn.addEventListener("click", () => {
-      copyText(el.billCardNumber.textContent || "", "Karta raqami nusxalandi.");
+      const digits = String(el.billCardNumber.textContent || "").replace(/\s+/g, "");
+      copyText(digits, "Karta raqami nusxalandi.");
     });
     el.billReceiptInput.addEventListener("change", () => {
       const f = el.billReceiptInput.files?.[0];
@@ -2019,7 +2299,8 @@
       el.billReceiptPreview.innerHTML = "";
       el.billReceiptPreview.classList.add("hidden");
       if (!f) return;
-      if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+      const mime = String(f.type || "").toLowerCase();
+      if (!ALLOWED_RECEIPT_MIMES.includes(mime)) {
         toast("Faqat JPG, PNG yoki WEBP rasm yuklang.", "warn");
         el.billReceiptInput.value = "";
         return;
@@ -2032,7 +2313,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         const b64 = String(reader.result || "");
-        state.receiptPayload = { mime_type: f.type, data_b64: b64 };
+        state.receiptPayload = { mime_type: mime, data_b64: b64 };
         el.billReceiptPreview.innerHTML = `<img src="${esc(b64)}" alt="Chek" />`;
         el.billReceiptPreview.classList.remove("hidden");
       };
@@ -2041,6 +2322,15 @@
     el.billForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!state.selectedPlanCode) return;
+      if (!state.paymentInfo?.configured || !state.paymentInfo?.card_number) {
+        toast("To‘lov kartasi hali sozlanmagan.", "warn");
+        return;
+      }
+      if (!state.receiptPayload || !state.receiptPayload.data_b64) {
+        toast("To‘lov cheki skrinshotini yuklash majburiy.", "warn");
+        el.billReceiptInput.focus();
+        return;
+      }
       el.billSubmitBtn.disabled = true;
       try {
         const resp = await apiFetch("/api/payments", {
@@ -2048,8 +2338,8 @@
           body: JSON.stringify({
             item_code: state.selectedPlanCode,
             receipt_note: el.billNoteInput.value.trim(),
-            receipt_mime_type: state.receiptPayload?.mime_type || "",
-            receipt_data_b64: state.receiptPayload?.data_b64 || "",
+            receipt_mime_type: state.receiptPayload.mime_type,
+            receipt_data_b64: state.receiptPayload.data_b64,
           }),
         });
         const data = await resp.json();
@@ -2114,6 +2404,7 @@
       try {
         const basePlans = (state.adminSettings && state.adminSettings.plans) || {};
         const newPlans = {};
+        const numVal = (node) => Math.max(0, Math.floor(Number(node?.value || 0)));
         el.admPlansEditor.querySelectorAll(".plan-edit-card").forEach((card) => {
           const code = card.dataset.planCode;
           const prev = basePlans[code] || {};
@@ -2122,12 +2413,12 @@
             ...prev,
             active: !!getVal("active").checked,
             title: getVal("title").value.trim() || code,
-            price_uzs: Number(getVal("price_uzs").value || 0),
-            duration_days: Number(getVal("duration_days").value || 0),
-            max_projects: Number(getVal("max_projects").value || 0),
-            daily_ai_limit: Number(getVal("daily_ai_limit").value || 0),
-            bonus_projects: Number(getVal("bonus_projects").value || 0),
-            ai_credits: Number(getVal("ai_credits").value || 0),
+            price_uzs: numVal(getVal("price_uzs")),
+            duration_days: numVal(getVal("duration_days")),
+            max_projects: numVal(getVal("max_projects")),
+            daily_ai_limit: numVal(getVal("daily_ai_limit")),
+            bonus_projects: numVal(getVal("bonus_projects")),
+            ai_credits: numVal(getVal("ai_credits")),
             description: getVal("description").value.trim(),
           };
         });
@@ -2172,8 +2463,21 @@
     });
 
     // Project switcher
-    el.projectSelect.addEventListener("change", () => {
-      if (el.projectSelect.value) openProject(el.projectSelect.value);
+    el.projectSelect.addEventListener("change", async () => {
+      const nextSlug = el.projectSelect.value;
+      if (!nextSlug || nextSlug === state.slug) return;
+      if (Object.keys(state.drafts).length > 0) {
+        const ok = await confirmDialog(
+          "Saqlanmagan o‘zgarishlar",
+          "Kod muharririda saqlanmagan fayllar bor. Boshqa loyihaga o‘tilsa ular yo‘qoladi. Davom etasizmi?",
+          "Ha, o‘tish"
+        );
+        if (!ok) {
+          el.projectSelect.value = state.slug;
+          return;
+        }
+      }
+      await openProject(nextSlug);
     });
 
     el.newProjectBtn.addEventListener("click", () => {
@@ -2265,15 +2569,13 @@
         state.slug = "";
         state.project = null;
         state.files = {};
+        state.drafts = {};
+        state.versions = [];
+        state.liveBrief = {};
         state.previewHtml = "";
         safeSet(LAST_SLUG_STORAGE, "");
         await loadProjects(true);
         loadMyAccount().catch(() => {});
-        if (!state.projects.length) {
-          updateHeaderControls();
-          renderMessages();
-          renderPreview();
-        }
         toast("Loyiha o‘chirildi.", "info");
       } catch (err) {
         toast(err.message, "err");
@@ -2390,8 +2692,15 @@
       const d = e.data || {};
       if (d.type === "preview_ready") {
         if (state.selectMode) updateSelectModeUI();
-      } else if (d.type === "element_selected" && d.info) {
-        state.selectedElement = d.info;
+      } else if (d.type === "element_selected" && d.info && typeof d.info === "object") {
+        const info = d.info;
+        state.selectedElement = {
+          page: String(info.page || state.activePage).slice(0, 120),
+          tag: String(info.tag || "element").slice(0, 40),
+          selector: String(info.selector || "").slice(0, 240),
+          text: String(info.text || "").slice(0, 200),
+          html: String(info.html || "").slice(0, 460),
+        };
         state.selectMode = false;
         updateSelectModeUI();
         renderSelectedElement();
@@ -2400,8 +2709,8 @@
         document.querySelectorAll(".mob-tab").forEach((b) => b.classList.toggle("active", b.dataset.pane === "chat"));
       } else if (d.type === "preview_error" && d.message) {
         state.lastRuntimeError = {
-          message: String(d.message),
-          source: String(d.source || "preview"),
+          message: String(d.message).slice(0, 400),
+          source: String(d.source || "preview").slice(0, 120),
           line: Number(d.line || 0),
         };
         renderRuntimeError();
@@ -2454,6 +2763,9 @@
       if (!raw) return;
       const hasValidExt = ALLOWED_EXT.some((ext) => raw.toLowerCase().endsWith(ext));
       if (!hasValidExt) return toast(`Ruxsat etilgan kengaytmalar: ${ALLOWED_EXT.join(", ")}`, "warn");
+      if (!(raw in state.files) && Object.keys(state.files).length >= MAX_PROJECT_FILES) {
+        return toast(`Bitta loyihada ko‘pi bilan ${MAX_PROJECT_FILES} ta fayl bo‘lishi mumkin.`, "warn");
+      }
       el.nfSubmit.disabled = true;
       try {
         const starter = raw.endsWith(".html")
@@ -2487,8 +2799,21 @@
   }
 
   async function copyText(text, successMsg) {
+    const str = String(text || "");
     try {
-      await navigator.clipboard.writeText(text || "");
+      await navigator.clipboard.writeText(str);
+      toast(successMsg, "ok");
+      return;
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
       toast(successMsg, "ok");
     } catch {
       toast("Nusxalab bo‘lmadi.", "warn");
