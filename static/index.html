@@ -3,15 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Yasa AI</title>
+  <title>Yasa AI — Sun’iy intellekt bilan tezkor sayt yarating</title>
+  <meta name="description" content="Yasa AI — o‘zbek tilida bir necha daqiqada biznes, o‘quv markaz, kafe yoki portfolio saytini yaratish va Telegram orqali arizalar qabul qilish platformasi." />
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="canonical" href="https://ai-web-builder-rhw5.onrender.com/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23fff'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+
+  <!-- Open Graph (Telegram va ijtimoiy tarmoqlarda chiroyli ko‘rinish uchun) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Yasa AI" />
+  <meta property="og:locale" content="uz_UZ" />
+  <meta property="og:url" content="https://ai-web-builder-rhw5.onrender.com/" />
+  <meta property="og:title" content="Yasa AI — Sun’iy intellekt bilan sayt yarating" />
+  <meta property="og:description" content="Kod yozmasdan zamonaviy sayt yasang, jonli ko‘ring va arizalarni to‘g‘ridan-to‘g‘ri Telegram’da qabul qiling." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Yasa AI — Sun’iy intellekt bilan sayt yarating" />
+  <meta name="twitter:description" content="Bir necha daqiqada sayt yaratish va Telegram orqali arizalar olish platformasi." />
+  <!-- 1200x630 rasm tayyorlab static/og-image.png qilib yuklagach, pastdagi qatorni oching:
+  <meta property="og:image" content="https://ai-web-builder-rhw5.onrender.com/static/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  -->
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/static/studio.css" />
-  <link rel="stylesheet" href="/static/yasa.css" />
+  <link rel="stylesheet" href="/static/studio.css?v=2.0" />
+  <link rel="stylesheet" href="/static/yasa.css?v=2.0" />
 </head>
 <body>
   <!-- Auth Gate Overlay -->
@@ -375,9 +395,9 @@
                   <span id="dirtyDot" class="dirty-dot hidden" title="Saqlanmagan o‘zgarish">●</span>
                 </div>
                 <div class="editor-actions">
-                  <label class="checkbox-inline" title="Tarixda alohida snapshot saqlash">
+                  <label class="checkbox-inline" title="Tarixda alohida versiya sifatida saqlash">
                     <input id="saveSnapshotCheck" type="checkbox" />
-                    <span>Snapshot</span>
+                    <span>Tarixga saqlash</span>
                   </label>
                   <button id="copyCodeBtn" class="btn btn-ghost btn-xs" type="button" disabled>Nusxa</button>
                   <button id="saveFileBtn" class="btn btn-primary btn-xs" type="button" disabled>
@@ -401,7 +421,7 @@
           <div class="panel-scroll">
             <div class="panel-title-row">
               <h3>Versiyalar tarixi</h3>
-              <span class="muted">Har bir AI o‘zgartirishi alohida snapshot bo‘lib saqlanadi.</span>
+              <span class="muted">Har bir AI o‘zgartirishi alohida nusxa bo‘lib saqlanadi — xohlagan payt oldingi holatga qaytishingiz mumkin.</span>
             </div>
             <div id="versionsList" class="card-list"></div>
           </div>
@@ -422,7 +442,7 @@
                 <option value="yakunlandi">Yakunlandi</option>
                 <option value="bekor qilindi">Bekor qilindi</option>
               </select>
-              <button id="exportLeadsCsvBtn" class="btn btn-secondary btn-sm" type="button">CSV yuklash</button>
+              <button id="exportLeadsCsvBtn" class="btn btn-secondary btn-sm" type="button">Jadval (CSV)</button>
               <button id="refreshLeadsBtn" class="btn btn-primary btn-sm" type="button">↻ Yangilash</button>
             </div>
             <div id="leadsStats" class="stats-row"></div>
@@ -518,15 +538,20 @@
 
           <form id="billForm" class="stack">
             <label class="field">
-              <span>To‘lov cheki skrinshoti (JPG, PNG, WEBP — max 2 MB)</span>
-              <input id="billReceiptInput" class="input" type="file" accept="image/jpeg,image/png,image/webp" />
+              <span>To‘lov cheki skrinshoti * (JPG, PNG, WEBP — katta rasm avtomatik siqiladi)</span>
+              <input id="billReceiptInput" class="input" type="file" accept="image/jpeg,image/png,image/webp" required />
             </label>
+            <div id="billReceiptInfo" class="yasa-receipt-info hidden"></div>
             <div id="billReceiptPreview" class="receipt-preview hidden"></div>
 
             <label class="field">
               <span>Izoh (ixtiyoriy — karta oxirgi 4 raqami yoki ismingiz)</span>
               <input id="billNoteInput" class="input" type="text" maxlength="400" placeholder="Masalan: 9860 **** 1234 dan o‘tkazdim" />
             </label>
+
+            <p class="yasa-field-hint" style="margin:0;">
+              Chek yuborilgandan so‘ng odatda <strong>5–15 daqiqa</strong> ichida tekshirilib, tarif yoki limit avtomatik ochiladi.
+            </p>
 
             <button id="billSubmitBtn" type="submit" class="btn btn-primary btn-block">
               To‘lovni yuborish
@@ -541,6 +566,9 @@
             Buyurtma kodingiz: <strong id="billOrderCode" style="color:#a5f3fc;font-family:var(--font-mono);"></strong>
           </p>
           <p id="billTgStatus" class="muted" style="margin:0 auto; max-width:460px;"></p>
+          <p class="yasa-field-hint" style="margin:0 auto; max-width:440px;">
+            To‘lov odatda 5–15 daqiqa ichida tasdiqlanadi. Kabinetni yangilagach yangi limit ko‘rinadi.
+          </p>
           <div>
             <button id="billDoneBtn" class="btn btn-primary" type="button">Kabinetga o‘tish</button>
           </div>
@@ -686,14 +714,20 @@
           <span>Loyiha nomi *</span>
           <input id="npName" class="input" type="text" placeholder="Masalan: BrightEnglish O‘quv Markazi" required />
         </label>
-        <label class="field">
-          <span>Slug (ixtiyoriy, havola oxiri)</span>
-          <input id="npSlug" class="input" type="text" placeholder="Avtomatik yaratiladi (masalan: bright-english)" />
-        </label>
-        <label class="field">
-          <span>Telegram Chat ID (ixtiyoriy)</span>
-          <input id="npTg" class="input" type="text" placeholder="Arizalar boradigan Telegram ID" />
-        </label>
+        <details class="yasa-dev-details">
+          <summary>Qo‘shimcha sozlamalar (ixtiyoriy)</summary>
+          <div class="stack" style="margin-top:10px;">
+            <label class="field">
+              <span>Sayt havolasi oxiri (lotincha)</span>
+              <input id="npSlug" class="input" type="text" placeholder="Avtomatik yaratiladi (masalan: bright-english)" />
+            </label>
+            <label class="field">
+              <span>Arizalar keladigan Telegram ID</span>
+              <input id="npTg" class="input" type="text" placeholder="Masalan: 123456789" />
+              <small class="yasa-field-hint">Telegram’da <strong>@userinfobot</strong> ga /start bosib, «Id» qatoridagi raqamni yozasiz.</small>
+            </label>
+          </div>
+        </details>
         <div class="modal-actions">
           <button class="btn btn-secondary" type="button" data-close="newProjectModal">Bekor qilish</button>
           <button id="npSubmit" class="btn btn-primary" type="submit">Yaratish</button>
@@ -715,8 +749,9 @@
           <input id="psName" class="input" type="text" required />
         </label>
         <label class="field">
-          <span>Telegram Chat ID</span>
+          <span>Arizalar keladigan Telegram ID</span>
           <input id="psTg" class="input" type="text" placeholder="Masalan: 123456789" />
+          <small class="yasa-field-hint">Telegram’da <strong>@userinfobot</strong> dan olinadi (ariza kelsa shu yerga xabar boradi).</small>
         </label>
         <div class="field">
           <span>Jonli sayt havolasi</span>
@@ -725,13 +760,15 @@
             <button id="psCopySite" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
           </div>
         </div>
-        <div class="field">
-          <span>Ariza API manzili</span>
-          <div class="copy-row">
-            <input id="psLeadUrl" class="input input-mono" type="text" readonly />
-            <button id="psCopyLead" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
+        <details class="yasa-dev-details">
+          <summary>Dasturchilar uchun (Ariza API manzili)</summary>
+          <div class="field" style="margin-top:8px;">
+            <div class="copy-row">
+              <input id="psLeadUrl" class="input input-mono" type="text" readonly />
+              <button id="psCopyLead" class="btn btn-secondary btn-sm" type="button">Nusxa</button>
+            </div>
           </div>
-        </div>
+        </details>
         <div class="modal-actions spread">
           <button id="psDeleteBtn" class="btn btn-danger" type="button">Loyihani o‘chirish</button>
           <div class="row-gap">
@@ -779,7 +816,7 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/static/studio.js"></script>
-  <script src="/static/yasa-ui.js"></script>
+  <script src="/static/studio.js?v=2.0"></script>
+  <script src="/static/yasa-ui.js?v=2.0"></script>
 </body>
 </html>
